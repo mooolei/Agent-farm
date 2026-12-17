@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Agent 农场</title>
+    <link rel="icon" href="sprout.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="map.js"></script>
+    <script defer src="demo.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1><img src="sprout.svg" alt="" />Agent 农场</h1>
+      <nav id="summary" aria-label="按状态筛选"></nav>
+      <div class="live">
+        <button id="health" data-panel="health"><i></i><span>连接中</span></button
+        ><time id="clock"></time>
+        <button data-panel="settings" title="设置" aria-label="设置" data-icon="settings"></button>
+      </div>
+    </header>
+    <main>
+      <section id="map" aria-label="项目地图">
+        <div id="view">
+          <div id="world">
+            <svg id="ground" xmlns="http://www.w3.org/2000/svg"></svg>
+            <div id="zones"></div>
+            <div id="people"></div>
+            <div id="effects"></div>
+          </div>
+        </div>
+        <div id="filter" hidden></div>
+        <div id="banner" role="status" hidden></div>
+        <div id="zoom" class="tools">
+          <button id="less" aria-label="缩小" data-icon="minus"></button
+          ><button id="percent" title="恢复默认缩放">100%</button>
+          <button id="more" aria-label="放大" data-icon="plus"></button
+          ><button id="home" title="回到全景" aria-label="回到全景" data-icon="target"></button>
+        </div>
+        <div id="modes" class="tools">
+          <button data-mode="whip" title="鞭子模式 · 仅娱乐" data-icon="whip">督工</button>
+          <button data-mode="food" title="投喂模式" data-icon="food">投喂</button>
+          <button data-panel="rally" data-icon="horn">集合</button>
+          <button data-panel="rank" data-icon="cup">今日榜</button>
+          <button data-panel="list" data-icon="list" id="roster">花名册</button>
+        </div>
+        <div id="toast" hidden role="status"></div>
+      </section>
+      <aside id="side">
+        <div class="sidehead">
+          <h2 id="heading">成员详情</h2>
+          <button id="close" data-icon="x" aria-label="收起"></button>
+        </div>
+        <div id="details"></div>
+        <footer><button id="all" data-icon="list" data-panel="list">全部成员</button></footer>
+      </aside>
+    </main>
+    <div id="metrics" title="进程资源概览"></div>
+    <dialog id="modal">
+      <div class="sidehead">
+        <h2 id="dialogTitle"></h2>
+        <button id="dismiss" aria-label="关闭" data-icon="x"></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+  </body>
+</html>

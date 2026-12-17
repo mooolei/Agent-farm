@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.venv/
+node_modules/
+.DS_Store
+*.sqlite*
+*.jsonl
+*.log
+members.json
+test-results/
+playwright-report/
+.ruff_cache/
+.pytest_cache/
