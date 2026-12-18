@@ -1,0 +1,10 @@
+[Unit]
+Description=Private snapshot feed for the root farm
+
+[Socket]
+ListenStream=/run/agent-town-root-view.sock
+SocketUser=root
+SocketGroup=root
+SocketMode=0600
+RemoveOnStop=yes
+Backlog=4

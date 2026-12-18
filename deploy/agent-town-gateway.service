@@ -1,0 +1,25 @@
+[Unit]
+Description=Agent Town SSH loopback gateway
+After=local-fs.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+RuntimeDirectory=agent-town-gateway
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/python3 -EsBu /opt/agent-town/gateway.py --port 8799 --socket /run/agent-town-gateway/http.sock
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

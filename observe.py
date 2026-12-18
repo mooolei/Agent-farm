@@ -464,6 +464,11 @@ def owned_process(path, uid=UID):
     )
     if uid_line.split()[1:] != [str(uid)] * 4:
         return
+    if uid == 0:
+        from root_farm import root_session
+
+        if not root_session(path):
+            return
     return dict(
         comm=raw[raw.index("(") + 1 : raw.rindex(")")],
         parent=int(info[1]),
@@ -510,9 +515,15 @@ def job_name(argv, cwd, comm, intensive=False):
     if not re.fullmatch(r"[\w.-]{1,72}", name):
         return
     if re.search(
-        r"(dashboard|supervisor|server|http\.|uvicorn|gunicorn|jupyter|ipykernel|multiprocessing|unittest|pytest|browser|^start\.|^demo|^switch_|bridge\.py|^web\.|^app\.)",
+        r"(dashboard|supervisor|server|(?:^|[._-])(?:service|daemon|registry|gateway)(?:[._-]|$)|http\.|uvicorn|gunicorn|jupyter|ipykernel|multiprocessing|unittest|pytest|browser|^start\.|^demo|^switch_|bridge\.py|^web\.|^app\.)",
         name,
         re.I,
+    ):
+        return
+    folder = Path(cwd)
+    if ".." in folder.parts or (
+        folder.is_relative_to(HOME)
+        and any(part.startswith(".") for part in folder.relative_to(HOME).parts)
     ):
         return
     proj = project(cwd)
@@ -584,7 +595,13 @@ def process_activity(previous, now):
                 continue
             with (root / "cmdline").open("rb") as stream:
                 argv = stream.read(1024).decode(errors="replace").rstrip("\0").split("\0")
-            cwd = os.readlink(root / "cwd")
+            try:
+                cwd = os.readlink(root / "cwd")
+            except PermissionError:
+                if UID != 0:
+                    raise
+                # A capability-free reader may not inspect another process's cwd.
+                cwd = str(HOME)
             if comm.startswith("gemini") or (
                 comm == "node" and any("gemini-cli/" in a for a in argv[:2])
             ):
@@ -611,6 +628,13 @@ def process_activity(previous, now):
                     tasks[pid] = (job, start)
         except (OSError, ValueError, IndexError):
             continue
+    if UID == 0:
+        from root_farm import writer_locks
+
+        candidates = {str(pid) for pid, p in procs.items() if p["comm"].startswith("codex")}
+        locks.update(
+            tid for tid in writer_locks(candidates, CODEX / "thread-writer-locks") if SAFE_ID(tid)
+        )
     totals = {"cores": 0, "rss": 0, "io": 0, "gpu": len(gpu_pids), "processes": len(procs)}
     groups = defaultdict(list)
     for pid, p in procs.items():
@@ -720,6 +744,11 @@ class Journal:
 
 class Observer:
     def __init__(self, *, show_names=False, state_dir=BASE):
+        if UID == 0:
+            from root_farm import limited_reader
+
+            if not limited_reader():
+                raise PermissionError("Use the restricted systemd reader")
         if os.geteuid() != UID:
             raise PermissionError("Run as a regular user")
         state_dir.mkdir(parents=True, mode=0o700, exist_ok=True)

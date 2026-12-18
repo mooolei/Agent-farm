@@ -6,8 +6,10 @@
     <title>Agent 农场</title>
     <link rel="icon" href="sprout.svg" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="town.css" />
     <script defer src="map.js"></script>
     <script defer src="demo.js"></script>
+    <script defer src="town.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -29,7 +31,26 @@
             <div id="people"></div>
             <div id="effects"></div>
           </div>
+          <div id="townLayer" role="group" aria-label="邻居农场" hidden></div>
         </div>
+        <div id="townBar" hidden>
+          <strong id="townName"></strong>
+          <div id="townPages">
+            <button id="townPrev" aria-label="上一页邻居" data-icon="back"></button>
+            <span id="townPage" aria-live="polite"></span>
+            <button id="townNext" aria-label="下一页邻居" data-icon="forward"></button>
+          </div>
+          <button
+            id="townExit"
+            data-icon="x"
+            aria-label="回到我的农场"
+            title="回到我的农场"
+          ></button>
+        </div>
+        <section id="townPopup" aria-label="邻居信息" hidden>
+          <button id="townClose" aria-label="关闭邻居信息" data-icon="x"></button>
+          <div id="townInfo"></div>
+        </section>
         <div id="filter" hidden></div>
         <div id="banner" role="status" hidden></div>
         <div id="zoom" class="tools">
@@ -37,6 +58,16 @@
           ><button id="percent" title="恢复默认缩放">100%</button>
           <button id="more" aria-label="放大" data-icon="plus"></button
           ><button id="home" title="回到全景" aria-label="回到全景" data-icon="target"></button>
+          <button
+            id="townToggle"
+            aria-label="小镇"
+            title="小镇"
+            aria-expanded="false"
+            aria-controls="townLayer townPopup"
+            data-icon="village"
+          >
+            <span id="townText">小镇</span><b id="townCount" hidden></b>
+          </button>
         </div>
         <div id="modes" class="tools">
           <button data-mode="whip" title="鞭子模式 · 仅娱乐" data-icon="whip">督工</button>

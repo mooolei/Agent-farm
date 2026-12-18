@@ -1,0 +1,25 @@
+[Unit]
+Description=Agent Farm for login UID %i
+Wants=agent-town.service agent-town-gateway.service
+After=systemd-logind.service agent-town.service agent-town-gateway.service
+
+[Service]
+Type=simple
+User=%i
+StateDirectory=agent-farm/%i
+StateDirectoryMode=0700
+ExecCondition=/usr/bin/test %i -ge 1000
+ExecCondition=/usr/bin/test %i -ne 65534
+ExecCondition=/usr/bin/python3 -EsB /opt/agent-town/town.py --check-account
+ExecStart=/usr/bin/python3 -EsBu /opt/agent-town/server.py --managed --state-dir /var/lib/agent-farm/%i --town-socket /run/agent-town/town.sock --gateway /run/agent-town-gateway/http.sock
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectProc=invisible
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictSUIDSGID=yes

@@ -1,0 +1,25 @@
+[Unit]
+Description=Agent Town ephemeral neighborhood
+After=local-fs.target systemd-logind.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+RuntimeDirectory=agent-town
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/python3 -EsBu /opt/agent-town/registry.py --socket /run/agent-town/town.sock --login-users
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

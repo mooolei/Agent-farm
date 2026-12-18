@@ -34,6 +34,8 @@ async function mockFarm(page, view = {}) {
         json: {
           ts,
           showNames: view.showNames,
+          user: view.user,
+          town: view.town,
           members,
           warnings: [],
           resources: { cores: 1, gpu: 0, io: 1, rss: 2, processes: 5 },

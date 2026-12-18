@@ -7,6 +7,9 @@ const escapeText = (s) =>
     (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[x],
   );
 const svgPaths = {
+  village: '<path d="M2 13 8 8l6 5m-10-1v8h8v-8M11 7l5-4 6 5m-2-1v12h-5m0-9h2m-9 6v4"/>',
+  back: '<path d="m15 6-6 6 6 6"/>',
+  forward: '<path d="m9 6 6 6-6 6"/>',
   lamp: '<path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0q0 4-4 7v2z" fill="#ffdc49"/><path d="M10 20h4m-3 2h2"/>',
   hammer:
     '<path fill="#e9a462" d="M2 20 14 8l3 3L5 23z"/><path d="m9 5 4-4 9 9-4 4z" fill="#c0d3dc"/>',
@@ -46,7 +49,7 @@ function hash(s) {
   for (let c of s) x = (Math.imul(x, 31) + c.charCodeAt(0)) >>> 0;
   return x;
 }
-const places = {
+const places = Object.assign(Object.create(null), {
   像素菜园: ['像素菜园', 0],
   汽水工坊: ['汽水工坊', 1],
   月牙水车: ['月牙水车', 2],
@@ -55,7 +58,7 @@ const places = {
   苹果林: ['苹果林', 5],
   蜂蜜小屋: ['蜂蜜小屋', 6],
   日常工作: ['综合工坊', 8],
-};
+});
 const defaultProjectName = (p) => places[p]?.[0] || p || '休息区';
 function sign(project, count, x, y, hasJobs = false) {
   const label = escapeText(projectName(project));

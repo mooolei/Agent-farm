@@ -1,0 +1,22 @@
+[Unit]
+Description=Unprivileged web view for the root farm
+Requires=agent-town-root-view.socket
+After=agent-town-root-view.socket agent-town-gateway.service
+
+[Service]
+DynamicUser=yes
+RuntimeDirectory=agent-town-root-view
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/python3 -EsBu /opt/agent-town/root_farm.py --view
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictSUIDSGID=yes

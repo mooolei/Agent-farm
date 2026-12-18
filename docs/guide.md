@@ -1,20 +1,25 @@
-# 农场使用说明 · 1.1.0
+# 农场使用说明
 
-[回到首页](../README.md)
+[回到首页](../README.md) · [多人小镇](town.md)
 
 ## 从哪儿进
 
 | 我想做什么 | 怎么打开 |
 | --- | --- |
 | 玩一会儿，顺便试试改名和投喂 | 解压完整的 ZIP，双击 `web/index.html`。这一页只用虚构数据。 |
+| 看看邻居 | 离线演示里点左下角「小镇」。如果管理员已经启用小镇，用自己的 SSH 账号登录，转发 8799，打开 [小镇](http://127.0.0.1:8799/?town=1)。 |
 | 看本机正在跑的会话 | 在 Linux 上用运行 Agent 的账号执行 `python3 server.py`，访问终端给出的网址。 |
 | 已经开了本机服务，临时切到演示 | 点右上角的连接状态，选择「逛逛演示农场」。演示页不请求真实快照，后台采集仍在继续。 |
 | 默认端口被占用 | `python3 server.py --port 9876`，浏览器也改用 9876。 |
 | 想认出真实项目和任务 | 先停止当前农场，再用 `python3 server.py --show-names` 启动。会显示目录名、可用的会话标题、计算脚本名和进程号，分享时请留意。 |
 
-按 `Ctrl+C` 可以关掉农场，原先的 Agent 和计算任务照常运行。
+按 `Ctrl+C` 可以关掉个人农场，原先的 Agent 和计算任务照常运行。单独启动 `server.py` 不会加入小镇。
 
-### Agent 在远程机器上
+下图演示了另存副本、投喂和收工。只有离线故事里的任务能在页面上确认，真实会话仍需回到对应工具操作。
+
+![离线农场里，等确认的 Codex 收到答复，继续工作，最后回到河边。](farm.png)
+
+### 个人农场在远程机器上
 
 在远程机器上启动农场。然后在自己电脑另开一个终端，把下面的 `user@host` 换成平时用的 SSH 登录地址。
 
@@ -51,15 +56,28 @@ ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@host
 ### 哪些数据会留下来
 
 - 浏览器只取本机服务提供的状态和静态文件。页面无外部字体、分析脚本或模型调用。原始对话、命令参数和工具输出不会作为活动记录发给浏览器。开启 `--show-names` 后，标题本身可能包含敏感内容。
-- 成员编号、分区编号和当日统计保存在 `$XDG_STATE_HOME/agent-farm/members.json`，默认是 `~/.local/state/agent-farm/members.json`。关联键用散列值，不保存原始会话 ID、目录名或标题。最近约半分钟的计数可能来不及写盘。
-- 昵称、手动分区和互动记录保存在浏览器的本地存储中。演示、默认模式、显示原名模式各存一份。换浏览器、网址或端口后可能需要重新设置。自己起的昵称仍会出现在截图里。
+- 个人模式的成员编号、分区编号和当日统计保存在 `$XDG_STATE_HOME/agent-farm/members.json`，默认是 `~/.local/state/agent-farm/members.json`。管理员部署的小镇把统计放在 `/var/lib/agent-farm/<UID>/members.json`。关联键用散列值，不保存原始会话 ID、目录名或标题。最近约半分钟的计数可能来不及写盘。
+- 昵称、手动分区和互动记录保存在浏览器的本地存储中。演示、默认模式、显示原名模式分开保存，小镇里的不同账号也分开保存。换浏览器、网址或端口后可能需要重新设置。自己起的昵称仍会出现在截图里。
 - 想从头开始，关掉农场后把上面的 `members.json` 移走，再清除对应站点的浏览器数据。无需改动任何 Agent 文件。
+
+### 邻居和自己的数据
+
+加入小镇后，自己的角色和项目仍在中间。点邻居的牌子看计数，左右箭头翻页，点「回家」恢复原先的缩放。`Esc` 先收起邻居详情，再退出小镇。邻居的角色只是人数示意，任务多时只画一部分，点开能看合计。顶栏、今日榜和底部资源栏都只算自己的数据。
+
+各账号的共享范围、上下线和暂停方法见 [小镇说明](town.md)。演示入口 `?demo&town=1` 的中心和邻居全部使用虚构数据，不会读取你的实时快照。
 
 ### 今日榜怎么算
 
 按运行农场的电脑的自然日结算。劳模和摸鱼统计观测到的工作和空闲时长，加班只算 22 点至次日 7 点之间的工作时间。农场关掉期间的时长不会补记。
 
 完成轮次取 Codex 当天已完成的轮次，Claude Code 则按观测到的工作转完成次数计。Token 只算观测到的 Codex 累计值增量，不能用来核对账单。挨鞭和投喂只统计当前浏览器里的互动。
+
+<details>
+<summary>夜间模式和连击彩蛋</summary>
+
+![夜间画面中，小人回应连续督工](overtime.png)
+
+</details>
 
 ## 没看到自己的成员
 
@@ -70,7 +88,7 @@ ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@host
 
 ## 给想改代码的人
 
-`observe.py` 负责采集与计数，`server.py` 提供本机 HTTP 服务。`web/map.js` 管地图，`web/app.js` 管交互，`web/demo.js` 里可以给猫爪书屋换个故事。三张角色、建筑和道具图集使用 ChatGPT 生成，界面截图来自演示农场。
+`observe.py` 负责采集与计数，`server.py` 提供本机 HTTP 服务。`town.py` 负责登录状态和计数，`registry.py` 只在内存里登记邻居，`gateway.py` 把连接转给自己的农场。`web/map.js` 管地图，`web/app.js` 管交互，`web/town.js` 管邻居，`web/demo.js` 里可以给猫爪书屋换个故事。三张角色、建筑和道具图集使用 ChatGPT 生成，界面截图来自演示农场。
 
 在仓库根目录运行后端测试。
 
@@ -85,7 +103,7 @@ tools_dir=$(mktemp -d)
 npm install --prefix "$tools_dir" playwright
 "$tools_dir/node_modules/.bin/playwright" install chromium
 export NODE_PATH="$tools_dir/node_modules"
-for suite in demo browser rank viewport tools jobs; do
+for suite in demo town browser rank viewport tools jobs; do
   node "tests/$suite.cjs" || break
 done
 ```

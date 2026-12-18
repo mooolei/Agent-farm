@@ -1,6 +1,8 @@
 'use strict';
 // This entire scene runs from disk, with no server or local session data.
-const demo = location.protocol === 'file:' || new URLSearchParams(location.search).has('demo');
+const demoParams = new URLSearchParams(location.search);
+const demo =
+  location.protocol === 'file:' || demoParams.has('demo') || demoParams.get('town') === 'demo';
 const demoStart = Math.floor(Date.now() / 1000);
 let approvedAt = 0;
 

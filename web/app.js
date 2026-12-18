@@ -123,8 +123,9 @@ const replies = {
   ],
 };
 let storagePrefix = demo ? 'farm.demo.' : 'farm.live.';
-// Appearance is shared between live views. Saved project names never cross modes.
-const storageKey = (k) => (k === 'opts' && !demo ? 'farm.live.' : storagePrefix) + k;
+// Preserve the single-user preferences. Keep shared-port accounts and demos separate.
+const storageKey = (k) =>
+  (k === 'opts' && storagePrefix === 'farm.named.' ? 'farm.live.' : storagePrefix) + k;
 const get = (k, d) => {
   try {
     return JSON.parse(localStorage.getItem(storageKey(k))) ?? d;
@@ -142,13 +143,14 @@ const put = (k, v) => {
 };
 let zoneNames = new Map();
 const projectName = (p) => zoneNames.get(p) || defaultProjectName(p);
-const opts = {
+const optionsForView = () => ({
   theme: 'auto',
   sound: false,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   chat: true,
   ...get('opts', {}),
-};
+});
+let opts = optionsForView();
 const offset = () => model.offset ?? -new Date().getTimezoneOffset() * 60;
 const dayOf = (t) => new Date((t + offset()) * 1000).toISOString().slice(0, 10);
 const hm = (t) => new Date((t + offset()) * 1000).toISOString().slice(11, 16);
@@ -227,6 +229,7 @@ function tick() {
 }
 function offline() {
   online = false;
+  town.sync(null);
   $('health').className = 'bad';
   $('health').querySelector('span').textContent = '已断开';
   $('banner').hidden = false;
@@ -267,13 +270,18 @@ async function refresh() {
   clearTimeout(refreshTimer);
   try {
     const next = demo ? demoSnapshot() : await readSnapshot();
-    if (model.ts && !!next.showNames !== !!model.showNames) {
+    if (model.ts && (!!next.showNames !== !!model.showNames || next.user !== model.user)) {
       // A restarted server changed modes. Discard open editors, search and cached DOM.
       location.reload();
       return;
     }
     if (!model.ts) {
-      if (next.showNames) storagePrefix = 'farm.named.';
+      if (next.user) {
+        storagePrefix =
+          'farm.town.' + encodeURIComponent(next.user) + (next.showNames ? '.named.' : '.');
+        opts = optionsForView();
+        document.title = 'Agent 农场 · ' + next.user;
+      } else if (next.showNames) storagePrefix = 'farm.named.';
       zoneNames = new Map(Object.entries(get('zones', {})));
       prefs = get('assign', {});
       fun = get('fun', {});
@@ -284,6 +292,7 @@ async function refresh() {
     const old = model;
     for (let m of next.members) m.detected = m.project;
     model = next;
+    town.sync(model.town);
     applyPrefs();
     if (fun.day !== dayOf(model.ts)) {
       fun = { day: dayOf(model.ts), items: {} };
@@ -378,7 +387,7 @@ function summary() {
   set(
     $('metrics'),
     '<button data-panel="health">' +
-      chip('user', demo ? '演示' : '本机', r.processes + ' 个进程') +
+      chip('user', demo ? '演示' : escapeText(model.user || '本机'), r.processes + ' 个进程') +
       chip('cpu', 'CPU', r.cores + ' 核') +
       chip('water', 'RSS', r.rss + ' GiB') +
       chip('bolt', 'GPU', r.gpu + ' 个进程') +
@@ -394,6 +403,7 @@ function summary() {
   $('world').classList.toggle('gpu', r.gpu > 0);
 }
 function transform() {
+  if (town.active()) zoom = town.scale();
   const v = $('view'),
     s = ratio * zoom;
   const bound = (n, f, e) => (f <= e ? (e - f) / 2 : clamp(n, e - f, 0));
@@ -402,8 +412,10 @@ function transform() {
   panY = bound(panY, H * s, visibleHeight);
   $('world').style.transform = 'translate(' + panX + 'px,' + panY + 'px) scale(' + s + ')';
   $('percent').textContent = Math.round(zoom * 100) + '%';
+  town.render();
 }
 function scaleTo(value, x = $('view').clientWidth / 2, y = $('view').clientHeight / 2) {
+  if (town.handleZoom(value)) return;
   followOverview = false;
   const next = clamp(value, Math.min(fitZoom, 0.65), Math.max(3.2, 1.35 / ratio));
   panX = x - ((x - panX) * next) / zoom;
@@ -412,6 +424,7 @@ function scaleTo(value, x = $('view').clientWidth / 2, y = $('view').clientHeigh
   transform();
 }
 function reset() {
+  town.leave();
   followOverview = false;
   zoom = 1;
   panX = 0;
@@ -419,6 +432,7 @@ function reset() {
   transform();
 }
 function overview() {
+  town.leave();
   followOverview = true;
   zoom = fitZoom;
   panX = 0;
@@ -435,6 +449,7 @@ function locate(id) {
   const n = nodeFor(id);
   if (!n) return;
   const v = $('view');
+  if (town.active()) town.home();
   if ((phone() || ratio < 0.73) && zoom * ratio < 0.73) scaleTo(0.73 / ratio);
   panX = v.clientWidth / 2 - n.offsetLeft * zoom * ratio;
   panY = v.clientHeight * (phone() ? 0.3 : 0.5) - n.offsetTop * zoom * ratio;
@@ -473,7 +488,7 @@ function drawMap() {
     if (followOverview) zoom = fitZoom;
     else zoom = Math.max(zoom, Math.min(fitZoom, 0.65));
     // Extend the scenery to the viewport edges even at the smallest zoom.
-    const minScale = ratio * Math.min(fitZoom, 0.65);
+    const minScale = ratio * Math.min(fitZoom, 0.65, town.scale());
     const margin = Math.ceil(Math.max(w / minScale - W, h / minScale - H) / 2) + 110;
     Object.assign($('world').style, { width: W + 'px', height: H + 'px' });
     $('world').style.setProperty('--scenery-inset', -margin + 'px');
@@ -512,7 +527,7 @@ function drawMap() {
       b.style.setProperty('--delay', -(hash(m.id) % 210) / 100 + 's');
     }
     transform();
-  }
+  } else town.render();
   for (const badge of $('zones').querySelectorAll('.job-count')) {
     const sign = badge.parentElement;
     const project = sign.dataset.zone;
@@ -1447,6 +1462,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || $('modal').open) return;
   if (!$('rallyMenu').hidden) return setRally(false, true);
+  if (town.dismiss()) return;
   if (mode) toggleMode(mode);
   else if (filter) {
     filter = '';
@@ -1462,7 +1478,7 @@ viewport.onwheel = (e) => {
 };
 viewport.onpointerdown = (e) => {
   dismissRally(e);
-  if (e.button !== 0 || e.target.closest('button')) return;
+  if (town.active() || e.button !== 0 || e.target.closest('button')) return;
   viewport.setPointerCapture(e.pointerId);
   drag = [e.clientX, e.clientY, panX, panY];
   viewport.classList.add('drag');
@@ -1504,6 +1520,7 @@ mobileLayout.addEventListener('change', () => {
   if (phone()) closeSide();
 });
 initIcons();
+town.init();
 updateTools();
 tick();
 setInterval(tick, 1000);
