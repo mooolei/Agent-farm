@@ -356,6 +356,19 @@ main {
   background: #688b42;
   max-width: 200px;
 }
+.sign .job-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  flex: none;
+  color: #d2faff;
+  background: #0c384375;
+  border-radius: 18px;
+  font:
+    bold 15px/1.3 Arial,
+    sans-serif;
+}
 .sprite {
   display: block;
   flex: none;
@@ -485,6 +498,44 @@ main {
 .person[data-status='unknown'] .body {
   animation: none;
   filter: saturate(0.68);
+}
+.person.job-stack .body {
+  width: var(--size);
+  height: var(--size);
+}
+.job-stack .sprite {
+  position: absolute;
+  width: 78%;
+  left: -6%;
+  bottom: 2%;
+  z-index: 1;
+}
+.job-stack .sprite + .sprite {
+  width: 69%;
+  left: auto;
+  right: -6%;
+  bottom: 20%;
+  z-index: 0;
+}
+.person.job-stack .tag {
+  color: #105867;
+  background: #edfdff;
+  box-shadow:
+    0 0 0 1.5px #3099ad,
+    0 3px 3px #334d2433;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  gap: 5px;
+  max-width: 102px;
+}
+.person.job-stack .tag span {
+  font-size: 19px;
+}
+.person.job-stack:hover .tag,
+.person.job-stack.selected .tag {
+  color: white;
+  background: #16748b;
+  text-decoration: none;
 }
 .mood {
   position: absolute;
@@ -643,6 +694,7 @@ main {
     54px 5px #4edbb2;
 }
 .tools,
+#rallyMenu,
 #filter button,
 #toast,
 #banner {
@@ -688,6 +740,44 @@ main {
 #modes .icon {
   width: 1.44em;
   height: 1.44em;
+}
+#rally {
+  display: flex;
+}
+#rallyToggle[aria-expanded='true'] {
+  position: relative;
+  background: var(--pale);
+  color: var(--green);
+}
+/* The row follows the toolbar width. Its pointer follows the button, even
+   when the roster shortcut appears next to the ranking button. */
+#rallyMenu {
+  inset-inline: -1px;
+  bottom: calc(100% + 12px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+#rallyMenu button {
+  padding-inline: 3px;
+  gap: 0.35em;
+}
+#rallyToggle[aria-expanded='true']::after {
+  content: '';
+  position: absolute;
+  z-index: 10;
+  top: -17px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: var(--paper);
+  border: solid #42723c32;
+  border-width: 0 1px 1px 0;
+  pointer-events: none;
+}
+#modes:has(#rallyMenu:not([hidden])) + #toast {
+  bottom: 134px;
 }
 #filter button,
 #banner {
@@ -988,7 +1078,8 @@ input[type='checkbox'] {
   background: var(--paper);
   padding: 14px 0 8px;
 }
-#find {
+#find,
+#jobFind {
   width: 100%;
 }
 #list button {
@@ -1011,6 +1102,75 @@ input[type='checkbox'] {
 }
 #list small {
   margin-top: 3px;
+}
+.job-search {
+  border-bottom: 1px solid var(--line);
+}
+#jobStats {
+  font-size: 0.84em;
+  color: var(--quiet);
+  line-height: 1.5;
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#jobStats strong {
+  display: block;
+  font-size: 1.22em;
+  color: var(--ink);
+}
+#jobList button {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  justify-content: space-between;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--line);
+  gap: 9px;
+}
+#jobList small,
+#jobList .arrow {
+  color: var(--quiet);
+}
+.script-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.script-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78em;
+}
+.script b {
+  background: #ddf7fc;
+  color: #166373;
+  font-size: 0.8em;
+  padding: 3px 9px;
+  border-radius: 24px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.script .arrow {
+  font:
+    24px/1 Arial,
+    sans-serif;
+}
+.script[aria-expanded='true'] .arrow {
+  transform: rotate(90deg);
+}
+.job-rows {
+  padding: 0 8px 0 14px;
+  border-left: 3px solid #61bdc6;
+  background: var(--shade);
+  border-radius: 3px 3px 10px 10px;
+}
+.job-row {
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.job-row small {
+  white-space: nowrap;
 }
 .empty {
   text-align: center;
@@ -1379,6 +1539,9 @@ label {
   }
 }
 @media (max-width: 960px) {
+  #rallyToggle[aria-expanded='true']::after {
+    top: -15px;
+  }
   #health span,
   #metrics small {
     display: none;
@@ -1637,6 +1800,12 @@ label {
   #zoom {
     top: auto;
     bottom: 57px;
+  }
+  #map:has(#rallyMenu:not([hidden])) #zoom {
+    bottom: 114px;
+  }
+  #modes:has(#rallyMenu:not([hidden])) + #toast {
+    bottom: 162px;
   }
 }
 

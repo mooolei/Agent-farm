@@ -6,7 +6,7 @@
 
 把本机的 Codex 和 Claude Code 会话放进同一座农场。每个项目一块地，每个会话一个小人。等你回话的头顶冒问号，收工的变成猫，去河边晒太阳。
 
-[**下载试玩**](https://github.com/mooolei/Agent-/archive/refs/heads/main.zip)　·　[接上自己的会话](#接上自己的会话)　·　[使用说明](docs/guide.md)
+[**下载试玩**](https://github.com/mooolei/Agent-farm/archive/refs/heads/main.zip)　·　[接上自己的会话](#接上自己的会话)　·　[使用说明](docs/guide.md)
 
 ![一只 Codex 在猫爪书屋等确认，收到答复后继续干活，吃了个鸡腿，最后变成猫去河边睡觉](docs/farm.png)
 
@@ -21,12 +21,15 @@
 - **分不清谁是谁？** 点头顶的名字，把 `Claude-02` 改成「那个修登录的」。连地里的木牌也能改，下回直接搜「登录」。
 - **怎么又多了个小的？** 那是来帮忙的子任务。点开它，顺着「父会话」就能找到谁喊它来的。
 - **风车怎么转这么快？** 它跟着 CPU 转，河水跟着磁盘读写走。点底栏看数字。
+- **一口气跑了 80 个任务，人呢？** 机器人挤在一块牌子下面，给小人腾地方。点「计算 ×80」，就能按脚本找到其中一个。
 
 ## 鸡腿能让它快一点吗？
 
 不能。倒是能让等进度条的人有点事干。
 
 鸡腿、咖啡、奶茶，随便挑。也可以拿起鞭子督工。互动都在浏览器里演，不给模型发消息，不花 Token。
+
+想请全组喝奶茶？在成员详情里换好饮料，点「集合」，再点上方的「全体投喂」。河边睡觉的也有份。
 
 晚上翻翻 **今日榜**，看看谁忙得最久，谁睡得最香，谁干了三分钟活却吃了七个鸡腿。
 
@@ -42,7 +45,7 @@
 在运行 Agent 的 **Linux** 机器上，用同一个用户启动。需要 **Python 3.11+**，只用标准库。
 
 ```bash
-git clone https://github.com/mooolei/Agent-.git agent-farm
+git clone https://github.com/mooolei/Agent-farm.git agent-farm
 cd agent-farm
 python3 server.py
 ```

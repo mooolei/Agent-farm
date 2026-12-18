@@ -734,18 +734,31 @@ class Observer:
         self.claude = Claude(show_names)
         self.journal = Journal(state_dir / "members.json")
         self.projects = {}
+        self.script_numbers = {}
+        self.next_script = 1
 
     def labels(self, items):
         if self.show_names:
             return
         # Assign stable numbers without saving folder names in the journal.
         plots = self.journal.data.setdefault("plots", {})
+        active_scripts = {}
         for m in items:
+            if m.get("state") == "job":
+                # Only the anonymous label leaves this process. Forget it when
+                # the last instance of this script in this plot exits.
+                script = (m["project"], m["title"])
+                if script not in self.script_numbers:
+                    self.script_numbers[script] = self.next_script
+                    self.next_script += 1
+                active_scripts[script] = self.script_numbers[script]
+                m["scriptLabel"] = f"脚本 {active_scripts[script]:02d}"
             m["title"] = m["action"]
             m.pop("pid", None)
             if m["project"] != "日常工作":
                 number = plots.setdefault(key("plot", m["project"]), len(plots) + 1)
                 m["project"] = f"分区 {number:02d}"
+        self.script_numbers = active_scripts
 
     def take(self):
         now = time.time()

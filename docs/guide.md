@@ -1,4 +1,4 @@
-# 农场使用说明
+# 农场使用说明 · 1.1.0
 
 [回到首页](../README.md)
 
@@ -32,7 +32,9 @@ ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@host
 - 地图能拖动，滚轮缩放。左下角的百分比恢复默认大小，准星把整张图装进窗口。屏幕较窄时，点小人展开详情。
 - 点角色头顶的名字或详情里的铅笔改名。要搬家，就改「所在分区」，清空后恢复自动分组。点分区牌只会改牌子上的字。
 - 选「督工」或「投喂」，然后点小人。工具会跟着鼠标走。再点一次工具或按 `Esc` 收起来。详情里的「换投喂物」能选咖啡和奶茶。按住 `Shift` 点击角色可临时督工。
-- 想让大家一起吃，点「集合 → 全体投喂」。右上角齿轮里可以开关动画、台词、音效和昼夜主题。
+- 点「集合」，从工具栏上方直接选「点名集合」「全体督工」或「全体投喂」。再点一次、点空白处或按 `Esc` 收起。超过 12 位成员时，大家一起响应，由一位代表发言。
+- 一个分区有 5 项以上计算任务时，机器人合在一块牌子下。点牌子看本区，点顶栏「计算任务」看全部。按分区和脚本名分组，展开后可逐项查看。一个任务可能带着好几个子进程。
+- 默认显示「脚本 01」这样的临时编号，脚本名和 PID 留在本机采集器。最后一个实例退出后编号就会失效。`--show-names` 模式下可按脚本名和 PID 搜索。两种模式都能按任务编号或昵称查找。
 
 ## 农场怎么知道谁在忙
 
@@ -83,7 +85,7 @@ tools_dir=$(mktemp -d)
 npm install --prefix "$tools_dir" playwright
 "$tools_dir/node_modules/.bin/playwright" install chromium
 export NODE_PATH="$tools_dir/node_modules"
-for suite in demo browser rank viewport tools; do
+for suite in demo browser rank viewport tools jobs; do
   node "tests/$suite.cjs" || break
 done
 ```

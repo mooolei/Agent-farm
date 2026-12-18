@@ -57,11 +57,13 @@ const places = {
   日常工作: ['综合工坊', 8],
 };
 const defaultProjectName = (p) => places[p]?.[0] || p || '休息区';
-function sign(project, count, x, y) {
+function sign(project, count, x, y, hasJobs = false) {
   const label = escapeText(projectName(project));
   return `<button class="sign${project ? '' : ' rest'}" data-zone="${escapeText(project)}"
     style="left:${x}px;top:${y}px;${project ? '' : 'max-width:' + (x * 2 - 8) + 'px'}" title="点击改名 · ${label}"
-    aria-label="修改分区名称 · ${label}（${count} 人）"><span>${label}</span><b>${count}</b></button>`;
+    aria-label="修改分区名称 · ${label}（${count} 人）"><span>${label}</span><b>${count}</b>${
+      hasJobs ? '<em class="job-count">' + icon('robot') + '<span></span></em>' : ''
+    }</button>`;
 }
 function tile(index, cols = 4) {
   return (
@@ -221,6 +223,41 @@ function mill(x, y, size) {
  <circle cx="75" cy="60" r="10" fill="#eeac56"/><circle cx="75" cy="60" r="5" fill="#b26935"/>
  </g></svg>`;
 }
+// Up to four individual robots. A busy plot gets a stable, clickable
+// marker so a new PID or a different job count does not move any of the agents.
+const jobMarkerId = (project) => 'jobs:' + project;
+const naturalOrder = new Intl.Collator('zh-CN', { numeric: true });
+const memberOrder = (a, b) =>
+  Number(!!a.parent) - Number(!!b.parent) || naturalOrder.compare(a.name, b.name);
+function mapMembers(members) {
+  const people = [],
+    byProject = new Map();
+  for (const m of members) {
+    if (m.state !== 'job') {
+      people.push(m);
+      continue;
+    }
+    if (!byProject.has(m.project)) byProject.set(m.project, []);
+    byProject.get(m.project).push(m);
+  }
+  const actors = people.sort(memberOrder);
+  for (const project of [...byProject.keys()].sort()) {
+    const jobs = byProject.get(project);
+    if (jobs.length <= 4) {
+      actors.push(...jobs.sort(memberOrder));
+    } else {
+      actors.push({
+        id: jobMarkerId(project),
+        project,
+        state: 'job',
+        kind: '计算',
+        name: '计算-01',
+        jobs,
+      });
+    }
+  }
+  return { actors, byProject };
+}
 function planMap(members, viewWidth, viewHeight, single) {
   const groups = new Map(),
     rest = [];
@@ -233,39 +270,75 @@ function planMap(members, viewWidth, viewHeight, single) {
     groups.get(m.project).push(m);
   }
   const keys = orderPlots([...groups.keys()]);
-  let rows = [];
   const aspect = viewWidth / viewHeight;
   let columns = single ? 1 : 2;
   if (keys.length >= 5 && viewWidth >= 1040 && aspect >= 1.25) columns = 3;
   if (keys.length >= 7 && viewWidth >= 1600 && aspect >= 1.8) columns = 4;
-  const restCols = columns * 4;
-  for (let i = 0; i < keys.length; i += columns) {
-    let pair = keys.slice(i, i + columns);
-    let count = Math.max(...pair.map((k) => groups.get(k)?.length || 0));
-    rows.push({ pair, h: Math.max(2, Math.ceil(count / 4)) * 111 + 82 });
+  const size = (project) => groups.get(project)?.length || 0;
+  function arrange(plots, cols) {
+    const rows = [];
+    for (let i = 0; i < plots.length; i += cols) {
+      const pair = plots.slice(i, i + cols);
+      rows.push({ pair, count: Math.max(...pair.map(size)) });
+    }
+    return rows;
   }
-  let restRows = Math.max(1, Math.ceil(rest.length / restCols)),
-    restH = restRows * 104 + 128;
-  // Size the plots from the space remaining after grouping people, including the rest area.
-  const minHeight = 16 + restH + rows.reduce((n, r) => n + r.h, 0);
-  const minWidth = columns * 624;
-  const H = Math.max(minHeight, minWidth / aspect);
-  // A shallow window must not generate an arbitrarily wide map of tiny sprites.
-  // Leave vertical panning available, with the overview button fitting every row.
-  const W = single ? minWidth : Math.max(minWidth, Math.min(H * aspect, viewWidth / 0.45));
+  const regular = arrange(keys, columns);
+  // If one project is packed with real agents, try giving it a full row
+  // instead of stretching the empty plot next to it to the same height.
+  const busiest = keys.reduce((a, b) => (size(b) > size(a) ? b : a));
+  const otherCols = Math.max(3, columns);
+  const wide =
+    !single && size(busiest) > 12
+      ? [
+          ...arrange([busiest], 1),
+          ...arrange(
+            keys.filter((k) => k !== busiest),
+            otherCols,
+          ),
+        ]
+      : null;
+  // A wider plot can fit more agents per line. Reserve space for the paths,
+  // building and nameplates, then find the narrowest world that fits the view.
+  // The width limit keeps shallow windows pannable rather than shrinking forever.
+  const capacity = (row, width) =>
+    Math.max(4, Math.floor((width / row.pair.length - 72 - 127) / 106));
+  const rowHeight = (row, width) =>
+    Math.max(2, Math.ceil(row.count / capacity(row, width))) * 111 + 82;
+  const beds = (width) =>
+    single ? 4 : Math.max(columns === 2 ? 9 : columns * 4, Math.floor((width - 365) / 104));
+  const restHeight = (width) => Math.max(1, Math.ceil(rest.length / beds(width))) * 104 + 128;
+  const plotHeight = (rows, width) => rows.reduce((sum, row) => sum + rowHeight(row, width), 0);
+  const rowsAt = (width) =>
+    wide && width >= 624 * otherCols && plotHeight(wide, width) < plotHeight(regular, width)
+      ? wide
+      : regular;
+  const heightAt = (width) => 16 + restHeight(width) + plotHeight(rowsAt(width), width);
+  let low = columns * 624;
+  let W = single ? low : Math.max(low, Math.min(heightAt(low) * aspect, viewWidth / 0.45));
+  while (W - low > 1) {
+    const mid = (low + W) / 2;
+    if (heightAt(mid) * aspect > mid) low = mid;
+    else W = mid;
+  }
+  const rows = rowsAt(W);
+  const minHeight = heightAt(W);
+  const H = Math.max(minHeight, W / aspect);
+  const restH = restHeight(W);
+  const restCols = Math.ceil(rest.length / Math.max(1, Math.ceil(rest.length / beds(W))));
   const extra = H - minHeight;
   const positions = new Map(),
     roads = [];
   let zones = '',
     y = 16;
   for (const row of rows) {
-    row.h += extra / rows.length;
+    const band = rowHeight(row, W) + extra / rows.length;
     const colsInRow = row.pair.length;
     row.pair.forEach((proj, col) => {
       let items = groups.get(proj) || [],
         w = W / colsInRow - 72,
         x = (col * W) / colsInRow + 36,
-        h = row.h - 45;
+        h = band - 45;
       let b = places[proj]?.[1] ?? hash(proj) % 9;
       let onLeft = single ? rows.indexOf(row) % 2 === 0 : col === 0;
       let bw = items.length > 6 ? 130 : 156,
@@ -294,14 +367,16 @@ function planMap(members, viewWidth, viewHeight, single) {
       zones += `<svg class="patch" width="${W}" height="${y + h + 20}">${area}</svg>`;
       zones += b === 0 ? mill(bx, by, bw) : art(b, bx, by, bw, 'house h' + b);
       zones += art(b === 5 ? 7 : 5, onLeft ? x - 70 : x + w - 10, y - 24, 103, 'tree');
-      zones += sign(proj, items.length, x + w / 2, y + 12);
+      const agents = items.filter((m) => m.state !== 'job').length;
+      zones += sign(proj, agents, x + w / 2, y + 12, agents !== items.length);
       const n = items.length,
-        cols = n < 3 ? n : n === 3 ? 3 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
+        cols = n <= 3 ? Math.max(n, 1) : Math.min(capacity(row, W), Math.ceil(n / 2));
       zones += prop(8, bx - 14, y + h - 69, 72) + prop(3, bx + bw - 41, y + h - 54, 54);
       zones += prop(7, !onLeft ? x - 15 : x + w - 25, y + 1, 53);
       if (n <= 3 && b !== 0) {
+        const size = n === 3 ? 68 : 97;
         const left = tx + 5,
-          right = tx + tw - 99;
+          right = tx + tw - size - 2;
         const assets = [
           [0, 1, 3],
           [13, 12, 3],
@@ -313,8 +388,12 @@ function planMap(members, viewWidth, viewHeight, single) {
           [14, 8, 9],
           [12, 13, 3],
         ][b];
-        zones += prop(assets[0], left, y + h - 93, 97) + prop(assets[1], right + 6, y + h - 85, 87);
-        zones += prop(assets[2], right + 15, y + 38, 75) + prop(b === 2 ? 9 : 8, left, y + 39, 78);
+        zones +=
+          prop(assets[0], left, y + h - size + 4, size) +
+          prop(assets[1], right + 6, y + h - size + 12, size - 10);
+        zones +=
+          prop(assets[2], right + 15, y + 38, Math.min(75, size - 12)) +
+          prop(b === 2 ? 9 : 8, left, y + 39, Math.min(78, size));
         if (n === 0) zones += prop(b === 2 ? 10 : 0, tx + tw / 2 - 66, y + h / 2 - 42, 132);
       }
       if (n === 0 && b === 0) zones += prop(1, tx + tw - 92, y + h - 93, 95);
@@ -328,10 +407,11 @@ function planMap(members, viewWidth, viewHeight, single) {
           cy = y + 52 + ((line + 0.5) * (h - 49)) / lines;
         if (lines === 1) cy += i % 2 ? 8 : -6;
         if (n === 2 && b !== 0) cx += i === 0 ? 23 : -23;
+        if (n === 3 && b !== 0) cx += (1 - i) * Math.min(36, tw / 3 - 114);
         positions.set(m.id, [cx, cy, cols >= 4 ? 85 : lines === 1 ? 106 : 95]);
       });
     });
-    y += row.h;
+    y += band;
     roads.push({ y: y - 19, cols: colsInRow });
   }
   const top = y;

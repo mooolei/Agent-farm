@@ -46,7 +46,62 @@ const path = require('node:path');
     const whip = 'button[data-mode=whip]';
     const food = 'button[data-mode=food]';
     await page.waitForSelector(body);
+    const rally = '#rallyToggle';
+    const menu = page.locator('#rallyMenu');
+    const verifyRally = async () => {
+      assert.equal(await page.getAttribute(rally, 'aria-expanded'), 'true');
+      assert(await menu.isVisible());
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      const bar = await page.locator('#modes').boundingBox();
+      const row = await menu.boundingBox();
+      assert(Math.abs(bar.x - row.x) < 1 && Math.abs(bar.width - row.width) < 1);
+      assert(bar.y > row.y + row.height && bar.y - row.y - row.height < 18);
+      assert(row.x >= 0 && row.y >= 0 && row.x + row.width <= page.viewportSize().width);
+      const options = await menu
+        .locator('button')
+        .evaluateAll((buttons) =>
+          buttons.map((b) => [
+            b.textContent,
+            b.getBoundingClientRect().top,
+            b.scrollWidth <= b.clientWidth,
+          ]),
+        );
+      assert.deepEqual(
+        options.map(([label]) => label),
+        ['点名集合', '全体督工', '全体投喂'],
+      );
+      assert(options.every(([, y, fits]) => y === options[0][1] && fits));
+    };
+    const closed = async () => {
+      assert.equal(await page.getAttribute(rally, 'aria-expanded'), 'false');
+      assert(await menu.isHidden());
+    };
+    await click(rally);
+    await verifyRally();
+    await shot('rally-open');
+    await click(rally);
+    await closed();
+    await click(rally);
+    await page.mouse.click(6, 94);
+    await closed();
+    await click(rally);
+    await click('[data-panel=rank]');
+    await closed();
+    assert.equal(await page.textContent('#dialogTitle'), '今日榜');
+    await click('#dismiss');
+    await page.focus(rally);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.group), 'join');
+    await page.keyboard.press('Enter');
+    await closed();
+    assert(await page.locator(rally).evaluate((b) => document.activeElement === b));
+    assert.equal(await page.locator('.person[data-fx=join]').count(), 2);
     await click(whip);
+    await click(rally);
+    await page.keyboard.press('Escape');
+    await closed();
+    assert.equal(await page.getAttribute(whip, 'aria-pressed'), 'true');
     const expectTool = async (key) => {
       assert.equal(await page.getAttribute('#cursorTool', 'data-icon-name'), key);
       assert(await page.locator('#cursorTool').isVisible());
@@ -118,11 +173,32 @@ const path = require('node:path');
     }
     await click(food);
     assert(await page.locator('#cursorTool').isHidden());
+    await click(rally);
+    assert.match(await page.getAttribute('[data-group=food]', 'title'), /奶茶/);
+    const fed = await page.evaluate(() => model.members.map((m) => daily(m.id).food));
+    await click('[data-group=food]');
+    await closed();
+    assert.deepEqual(
+      await page.evaluate(() => model.members.map((m) => daily(m.id).food)),
+      fed.map((n) => n + 1),
+    );
     await click(whip);
     await page.keyboard.press('Escape');
     assert(await page.locator('#cursorTool').isHidden());
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
+    await page.waitForSelector(body);
+    await page.tap(rally);
+    await verifyRally();
+    const zoom = await page.locator('#zoom').boundingBox();
+    assert(zoom.y + zoom.height < (await menu.boundingBox()).y);
+    await page.tap('#more');
+    await closed();
+    assert.equal(await page.textContent('#percent'), '120%');
+    await page.tap(rally);
+    await page.tap('[data-group=whip]');
+    await closed();
+    assert.equal(await page.locator('.person[data-fx=whip]').count(), 2);
     await page.tap(food);
     await page.tap(body);
     assert(await page.locator('#cursorTool').isHidden());
@@ -131,7 +207,9 @@ const path = require('node:path');
     assert(bubble.x >= 0 && bubble.x + bubble.width <= 390);
     await shot('phone-food');
     assert.deepEqual(errors, []);
-    console.log('PASS tool tracking, all four icons, dialogue rotation, combos, touch, Escape');
+    console.log(
+      'PASS inline rally actions, keyboard, pointer, touch, zoom, tool tracking, icons, dialogue and combos',
+    );
   } finally {
     await browser.close();
   }

@@ -41,7 +41,23 @@
         <div id="modes" class="tools">
           <button data-mode="whip" title="鞭子模式 · 仅娱乐" data-icon="whip">督工</button>
           <button data-mode="food" title="投喂模式" data-icon="food">投喂</button>
-          <button data-panel="rally" data-icon="horn">集合</button>
+          <div id="rally">
+            <button
+              id="rallyToggle"
+              data-panel="rally"
+              data-icon="horn"
+              aria-controls="rallyMenu"
+              aria-expanded="false"
+              title="集合互动 · 仅在农场内生效"
+            >
+              集合
+            </button>
+            <div id="rallyMenu" role="group" aria-label="集合互动" hidden>
+              <button data-group="join" data-icon="horn">点名集合</button>
+              <button data-group="whip" data-icon="whip">全体督工</button>
+              <button data-group="food">全体投喂</button>
+            </div>
+          </div>
           <button data-panel="rank" data-icon="cup">今日榜</button>
           <button data-panel="list" data-icon="list" id="roster">花名册</button>
         </div>

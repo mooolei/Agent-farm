@@ -258,6 +258,31 @@ class States(Sandbox):
             path.write_text(json.dumps({**event, "message": {"stop_reason": "end_turn"}}))
             self.assertTrue(o.tail_events(path, path.stat())[1])
 
+    def test_anonymous_script_groups(self):
+        obs = o.Observer(state_dir=self.home)
+
+        def job(project, script):
+            return dict(state="job", project=project, title=script, action="running", pid=31)
+
+        jobs = [
+            job("blue", "red.py"),
+            job("blue", "red.py"),
+            job("blue", "sky.py"),
+            job("lake", "red.py"),
+        ]
+        obs.labels(jobs)
+        self.assertEqual(
+            [m["scriptLabel"] for m in jobs],
+            ["脚本 01", "脚本 01", "脚本 02", "脚本 03"],
+        )
+        self.assertNotIn(".py", str(jobs) + str(obs.journal.data))
+        self.assertTrue(all("pid" not in m and m["title"] == "running" for m in jobs))
+        later = [job("lake", "red.py")]
+        obs.labels(later)
+        self.assertEqual(later[0]["scriptLabel"], "脚本 03")
+        obs.labels([])
+        self.assertEqual(obs.script_numbers, {})
+
     def test_project(self):
         self.assertEqual(o.project("/workspace/projects/brush/icons"), "brush")
         self.assertEqual(o.project("/workspace/ink"), "ink")

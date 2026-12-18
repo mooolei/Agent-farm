@@ -185,6 +185,12 @@ let lastSuccess = 0,
 const nodes = new Map(),
   animationTimers = new Map(),
   chains = new Map();
+let plots = mapMembers([]),
+  jobProject = null,
+  jobQuery = '',
+  jobScroll = 0,
+  returnToJobs = false;
+const openScripts = new Map();
 let fun = {},
   prefs = {},
   query = '',
@@ -246,6 +252,7 @@ function nickname(m) {
 }
 function applyPrefs() {
   for (let m of model.members) m.project = projectFor(m);
+  plots = mapMembers(model.members);
 }
 async function readSnapshot() {
   const response = await fetch('/api/snapshot', {
@@ -285,20 +292,39 @@ async function refresh() {
     online = true;
     notices();
     if (!selected()) {
-      if (focusId) toast('该成员已离开农场');
+      if (focusId && tab === 'detail') toast('该成员已离开农场');
+      if (returnToJobs && tab === 'detail') tab = 'jobs';
+      returnToJobs = false;
       focusId =
         model.members.find((m) => m.state === 'wait')?.id ||
         model.members.find((m) => m.state === 'work')?.id ||
+        model.members.find((m) => m.state !== 'job')?.id ||
         model.members[0]?.id ||
         '';
     }
     draw();
     if (old.ts) {
+      const previous = new Map(old.members.map((m) => [m.id, m]));
+      const joined = [],
+        done = [];
       for (let m of model.members) {
-        const prev = old.members.find((x) => x.id === m.id);
-        if (prev?.state === 'work' && m.state === 'idle' && m.action === '本轮完成')
-          effect(m, 'done', '完成啦！');
-        if (!prev && m.parent) effect(m, 'join', '来帮忙啦！');
+        if (m.state === 'job') continue;
+        const prev = previous.get(m.id);
+        if (prev?.state === 'work' && m.state === 'idle' && m.action === '本轮完成') done.push(m);
+        if (!prev && m.parent) joined.push(m);
+      }
+      if (joined.length + done.length > 3) {
+        toast(
+          [
+            joined.length && joined.length + ' 位小帮手加入',
+            done.length && done.length + ' 位成员完成本轮',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        );
+      } else {
+        for (const m of joined) effect(m, 'join', '来帮忙啦！');
+        for (const m of done) effect(m, 'done', '完成啦！');
       }
     }
     if (panel === 'rank') renderRanks();
@@ -319,7 +345,9 @@ function summary() {
     if ((s === 'unknown' || s === 'error') && !count && s !== filter) continue;
     html +=
       '<button title="' +
-      (s === 'job' ? '推测的计算进程树' : '主会话 ' + (count - subs) + ' · 子任务 ' + subs) +
+      (s === 'job'
+        ? '按脚本查看计算任务和进程数'
+        : '主会话 ' + (count - subs) + ' · 子任务 ' + subs) +
       '" class="' +
       s +
       (s === filter ? ' active' : '') +
@@ -397,11 +425,17 @@ function overview() {
   panY = 0;
   transform();
 }
+function nodeFor(id) {
+  const direct = nodes.get(id);
+  if (direct) return direct;
+  const m = byId(id);
+  return m?.state === 'job' ? nodes.get(jobMarkerId(m.project)) : undefined;
+}
 function locate(id) {
-  const n = nodes.get(id);
+  const n = nodeFor(id);
   if (!n) return;
   const v = $('view');
-  if (phone() && zoom * ratio < 0.73) scaleTo(0.73 / ratio);
+  if ((phone() || ratio < 0.73) && zoom * ratio < 0.73) scaleTo(0.73 / ratio);
   panX = v.clientWidth / 2 - n.offsetLeft * zoom * ratio;
   panY = v.clientHeight * (phone() ? 0.3 : 0.5) - n.offsetTop * zoom * ratio;
   transform();
@@ -422,8 +456,12 @@ function drawMap() {
     w = v.clientWidth,
     h = v.clientHeight;
   if (!w || !h) return;
-  let members = model.members.slice().sort((a, b) => a.name.localeCompare(b.name));
-  let k = [w, h, ...members.map((m) => m.id + m.project + (m.state === 'idle'))].join('|');
+  const members = plots.actors;
+  const k = JSON.stringify([
+    w,
+    h,
+    ...members.map((m) => [m.id, m.project, m.state === 'idle', m.state === 'job']),
+  ]);
   if (k !== mapKey) {
     mapKey = k;
     const single = w < 695 && h > w;
@@ -444,6 +482,9 @@ function drawMap() {
     for (let [id, el] of nodes) {
       if (layout.positions.has(id)) continue;
       nodes.delete(id);
+      clearTimeout(animationTimers.get(id));
+      animationTimers.delete(id);
+      chains.delete(id);
       el.classList.add('leaving');
       el.disabled = true;
       setTimeout(() => el.remove(), 520);
@@ -456,6 +497,11 @@ function drawMap() {
         b.className = 'person';
         b.innerHTML =
           '<span class="tag"></span><span class="body"></span><span class="mood"></span><span class="say" hidden></span>';
+        if (m.jobs) {
+          b.classList.add('job-stack');
+          b.dataset.jobs = m.project;
+          b.querySelector('.body').innerHTML = sprite(m) + sprite({ ...m, name: '计算-02' });
+        }
         nodes.set(m.id, b);
         $('people').append(b);
       }
@@ -467,12 +513,41 @@ function drawMap() {
     }
     transform();
   }
+  for (const badge of $('zones').querySelectorAll('.job-count')) {
+    const sign = badge.parentElement;
+    const project = sign.dataset.zone;
+    const count = plots.byProject.get(project)?.length ?? 0;
+    if (badge.lastElementChild.textContent !== String(count)) {
+      badge.lastElementChild.textContent = count;
+      sign.setAttribute(
+        'aria-label',
+        '修改分区名称 · ' +
+          projectName(project) +
+          '（' +
+          sign.querySelector('b').textContent +
+          ' 人，' +
+          count +
+          ' 个计算任务）',
+      );
+    }
+  }
+  const activeNode = nodeFor(focusId);
   for (let m of members) {
     let b = nodes.get(m.id);
-    b.classList.toggle('selected', focusId === m.id);
+    const active =
+      tab === 'jobs' ? m.state === 'job' && jobProject === m.project : activeNode === b;
+    b.classList.toggle('selected', active);
     b.classList.toggle('muted', !!filter && filter !== m.state);
-    b.classList.toggle('junior', !!m.parent);
+    b.setAttribute('aria-pressed', active);
     b.dataset.status = m.state;
+    if (m.jobs) {
+      const text = projectName(m.project) + ' · ' + m.jobs.length + ' 个计算任务，点击按脚本查看';
+      b.title = text;
+      b.setAttribute('aria-label', text);
+      set(b.querySelector('.tag'), '计算 ×' + m.jobs.length + '<span aria-hidden="true">›</span>');
+      continue;
+    }
+    b.classList.toggle('junior', !!m.parent);
     b.dataset.action = m.action;
     b.title =
       nickname(m) +
@@ -485,7 +560,6 @@ function drawMap() {
       '\n' +
       m.action;
     b.setAttribute('aria-label', nickname(m) + ' ' + stateNames[m.state]);
-    b.setAttribute('aria-pressed', focusId === m.id);
     const tag = nickname(m);
     const compact =
       prefs[m.id]?.alias || tag.replace(/^子Claude-/, '子Cl-').replace(/^子Codex-/, '子Cx-');
@@ -517,7 +591,10 @@ function info(m) {
   const detail = escapeText(
       zoneNames.has(m.project) ? projectName(m.project) + '（' + m.project + '）' : m.project,
     ),
-    task = model.showNames === false ? '标题已隐藏' : escapeText(m.title);
+    task =
+      model.showNames === false
+        ? (m.scriptLabel ? escapeText(m.scriptLabel) + ' · ' : '') + '标题已隐藏'
+        : escapeText(m.title);
   const time = m.state === 'idle' || m.state === 'unknown' ? m.last : m.start;
   let html =
     '<div class="identity"><div class="avatar">' +
@@ -552,7 +629,8 @@ function info(m) {
         escapeText(prefs[m.parent]?.alias || m.owner) +
         '</button>',
     );
-  if (m.pid) html += line('进程树', 'PID ' + m.pid + ' · ' + m.workers + ' 个进程');
+  if (m.workers)
+    html += line('进程树', (m.pid ? 'PID ' + m.pid + ' · ' : '') + m.workers + ' 个进程');
   html +=
     '</dl><section><h4>最近活动</h4><ol class="history">' +
     m.events
@@ -601,16 +679,166 @@ function info(m) {
     '</span><button class="link" data-panel="assign">改名 / 分区</button></div>';
   return html;
 }
+function showJobs(project = null, { restore = false, search = '' } = {}) {
+  if (!restore) {
+    jobProject = project;
+    jobQuery = search;
+    jobScroll = 0;
+    openScripts.clear();
+  }
+  if (jobProject !== null || filter !== 'job') filter = '';
+  tab = 'jobs';
+  returnToJobs = false;
+  document.body.classList.remove('closed');
+  draw();
+  $('jobFind').value = jobQuery;
+  $('details').scrollTop = jobScroll;
+  if (phone() && project !== null) locate(jobMarkerId(project));
+}
+function matches(m, q) {
+  return (
+    !q ||
+    [
+      m.name,
+      nickname(m),
+      m.project,
+      projectName(m.project),
+      defaultProjectName(m.project),
+      m.title,
+      m.scriptLabel,
+      m.pid && 'PID ' + m.pid,
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(q)
+  );
+}
+// A snapshot can add or retire many PIDs while a user is picking one.
+// Keep surviving buttons and keyboard focus, appending new tasks at the end.
+function jobRows(body, items) {
+  const previous = new Map([...body.children].map((el) => [el.dataset.choose, el]));
+  for (const m of items.sort(memberOrder)) {
+    let row = previous.get(m.id);
+    if (!row) {
+      row = document.createElement('button');
+      row.className = 'job-row';
+      row.dataset.choose = m.id;
+      body.append(row);
+    }
+    previous.delete(m.id);
+    const id = m.pid ? 'PID ' + m.pid : (m.workers || 1) + ' 个进程';
+    set(
+      row,
+      `<span>${escapeText(nickname(m))}</span><small>${m.gpu ? 'GPU · ' : ''}${escapeText(id)}</small>`,
+    );
+  }
+  for (const row of previous.values()) row.remove();
+}
+function jobList() {
+  if (!$('jobFind')) {
+    set(
+      $('details'),
+      '<div class="search job-search"><div id="jobStats"></div><input type="search" id="jobFind" aria-label="搜索计算任务" placeholder="搜索脚本、PID、任务编号"></div><div id="jobList"></div><p id="jobEmpty" class="empty" hidden></p>',
+    );
+    if (model.showNames === false) $('jobFind').placeholder = '搜索脚本编号、任务编号、昵称';
+    $('jobFind').value = jobQuery;
+    $('jobFind').oninput = () => {
+      jobQuery = $('jobFind').value;
+      openScripts.clear();
+      $('details').scrollTop = 0;
+      jobList();
+    };
+  }
+  const q = jobQuery.trim().toLowerCase();
+  const jobs =
+    jobProject === null
+      ? model.members.filter((m) => m.state === 'job')
+      : plots.byProject.get(jobProject) || [];
+  const groups = new Map();
+  let total = 0,
+    processes = 0;
+  for (const m of jobs) {
+    if (!matches(m, q)) continue;
+    const key = JSON.stringify([m.project, m.scriptLabel || m.title]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(m);
+    total++;
+    processes += m.workers || 1;
+  }
+  set(
+    $('jobStats'),
+    (jobProject === null ? '' : '<strong>' + escapeText(projectName(jobProject)) + '</strong>') +
+      (q ? '匹配 ' : '') +
+      total +
+      ' 项任务 · ' +
+      groups.size +
+      ' 组 · ' +
+      processes +
+      ' 个进程',
+  );
+  // Keep existing groups in place as counts change. Swapping equal-sized
+  // groups during a refresh could otherwise move a click onto another script.
+  const list = $('jobList');
+  const previous = new Map([...list.children].map((el) => [el.firstChild.dataset.script, el]));
+  const rows = [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  for (const [key, items] of rows) {
+    let block = previous.get(key);
+    if (!block) {
+      block = document.createElement('div');
+      block.innerHTML = '<button class="script"></button><div class="job-rows"></div>';
+      block.firstChild.dataset.script = key;
+      list.append(block);
+    }
+    previous.delete(key);
+    const [button, body] = block.children;
+    const first = items[0];
+    const expanded = openScripts.get(key) ?? (!!q && total <= 12);
+    const count = items.reduce((n, m) => n + (m.workers || 1), 0);
+    const subtitle =
+      (jobProject === null ? projectName(first.project) + ' · ' : '') + count + ' 个进程';
+    button.setAttribute('aria-expanded', expanded);
+    set(
+      button,
+      `<span class="script-text"><strong>${escapeText(first.scriptLabel || first.title)}</strong><small>${escapeText(subtitle)}</small></span>
+      <b>${items.length} 项</b><span class="arrow" aria-hidden="true">›</span>`,
+    );
+    body.hidden = !expanded;
+    if (expanded) jobRows(body, items);
+    else if (body.firstChild) body.replaceChildren();
+  }
+  for (const block of previous.values()) block.remove();
+  $('jobEmpty').hidden = total !== 0;
+  if (!total) $('jobEmpty').textContent = q ? '没有匹配的计算任务' : '当前没有运行中的计算任务';
+}
 function side() {
   const m = selected();
-  $('heading').textContent = tab === 'list' ? '花名册' : '成员详情';
+  $('heading').textContent = tab === 'jobs' ? '计算任务' : tab === 'list' ? '花名册' : '成员详情';
   const n = model.members.filter((x) => x.state !== 'job').length;
-  set($('all'), icon('list') + (tab === 'list' ? '返回详情' : '全部成员 ' + n));
+  set(
+    $('all'),
+    icon('list') +
+      (tab === 'jobs'
+        ? '返回花名册'
+        : tab === 'list'
+          ? '返回详情'
+          : returnToJobs
+            ? '返回计算任务'
+            : '全部成员 ' + n),
+  );
+  if (tab === 'jobs') {
+    const entering = !$('jobFind');
+    listKey = '';
+    jobList();
+    if (entering) $('details').scrollTop = jobScroll;
+    return;
+  }
   if (tab === 'list') {
     if (!$('find')) {
       $('details').innerHTML =
-        '<div class="search"><input id="find" aria-label="查找成员" placeholder="搜索名字、项目、任务"></div><div id="list"></div>';
+        '<div class="search"><input id="find" aria-label="查找成员" placeholder="搜索名字、项目、任务、PID"></div><div id="list"></div>';
       $('details')._content = null;
+      if (model.showNames === false) $('find').placeholder = '搜索昵称、分区、任务编号';
+      $('details').scrollTop = 0;
       $('find').value = query;
       $('find').oninput = () => {
         query = $('find').value;
@@ -631,9 +859,11 @@ function side() {
   const signature = [
     m.id,
     m.title,
+    m.scriptLabel,
     m.action,
     m.state,
     m.project,
+    m.workers,
     projectName(m.project),
     prefs[m.parent]?.alias || m.owner,
     m.events.map((a) => a.join()),
@@ -653,43 +883,37 @@ function side() {
   }
 }
 function list() {
-  let rows = model.members.filter(
-    (m) =>
-      (!filter || filter === m.state) &&
-      [
-        m.name,
-        nickname(m),
-        m.project,
-        projectName(m.project),
-        defaultProjectName(m.project),
-        m.title,
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  const order = ['wait', 'error', 'work', 'unknown', 'idle', 'job'];
-  rows.sort(
-    (a, b) => order.indexOf(a.state) - order.indexOf(b.state) || a.name.localeCompare(b.name),
-  );
+  const q = query.trim().toLowerCase();
+  const results = q ? mapMembers(model.members.filter((m) => matches(m, q))) : plots;
+  const rows = results.actors.filter((m) => !filter || filter === m.state);
+  const order = ['wait', 'error', 'work', 'unknown', 'stack', 'idle', 'job'];
+  const rank = (m) => order.indexOf(m.jobs ? 'stack' : m.state);
+  rows.sort((a, b) => rank(a) - rank(b) || memberOrder(a, b));
   set(
     $('list'),
     rows
-      .map(
-        (m) =>
-          '<button data-choose="' +
-          m.id +
-          '" title="' +
-          escapeText(m.title) +
-          '">' +
-          sprite(m, true) +
-          '<span><strong>' +
-          escapeText(nickname(m)) +
-          '</strong><small>' +
-          escapeText(projectName(m.project)) +
-          '</small></span>' +
-          stat(m.state) +
-          '</button>',
+      .map((m) =>
+        m.jobs
+          ? `<button class="job-summary" data-jobs="${escapeText(m.project)}">${sprite(m, true)}
+            <span><strong>${escapeText(projectName(m.project))}</strong><small>按脚本查看</small></span>
+            <span class="badge job">${m.jobs.length} 项 ›</span></button>`
+          : '<button data-choose="' +
+            m.id +
+            '" title="' +
+            escapeText(m.title) +
+            '">' +
+            sprite(m, true) +
+            '<span><strong>' +
+            escapeText(nickname(m)) +
+            '</strong><small>' +
+            escapeText(
+              m.state === 'job'
+                ? (m.scriptLabel || m.title) + (m.pid ? ' · PID ' + m.pid : '')
+                : projectName(m.project),
+            ) +
+            '</small></span>' +
+            stat(m.state) +
+            '</button>',
       )
       .join('') || '<p class="empty">没有匹配的成员</p>',
   );
@@ -705,6 +929,8 @@ function choose(id, go = false) {
     toast('该会话已离线');
     return;
   }
+  returnToJobs = tab === 'jobs' && byId(id).state === 'job';
+  if (returnToJobs) jobScroll = $('details').scrollTop;
   focusId = id;
   tab = 'detail';
   if (filter && filter !== selected().state) filter = '';
@@ -743,6 +969,9 @@ function updateTools() {
   const food = document.querySelector('button[data-mode="food"]');
   food.innerHTML = icon(snackIcons[snack]) + '投喂';
   food.title = '投喂 · ' + snacks[snack];
+  const groupFood = $('rallyMenu').querySelector('[data-group="food"]');
+  groupFood.innerHTML = icon(snackIcons[snack]) + '全体投喂';
+  groupFood.title = '全体投喂 · ' + snacks[snack];
   for (const b of document.querySelectorAll('button[data-mode]')) {
     const active = b.dataset.mode === mode;
     b.classList.toggle('active', active);
@@ -786,16 +1015,27 @@ function sound(kind) {
   } catch {}
 }
 function effect(m, type, text, combo = 0) {
-  const b = nodes.get(m.id);
+  const b = nodeFor(m.id);
   if (!b) return;
   const say = b.querySelector('.say');
-  clearTimeout(animationTimers.get(m.id));
+  const nodeId = b.dataset.id;
+  clearTimeout(animationTimers.get(nodeId));
   b.removeAttribute('data-fx');
-  void b.offsetWidth;
+  if (text) void b.offsetWidth;
   b.dataset.fx = type;
   b.dataset.level =
     combo >= 20 ? '20' : combo >= 10 ? '10' : combo >= 5 ? '5' : combo >= 3 ? '3' : '1';
-  say.hidden = false;
+  animationTimers.set(
+    nodeId,
+    setTimeout(() => {
+      say.hidden = true;
+      b.removeAttribute('data-fx');
+      animationTimers.delete(nodeId);
+    }, 2400),
+  );
+  b.querySelector('.burst')?.remove();
+  say.hidden = !text;
+  if (!text) return;
   say.textContent = (combo > 1 ? combo + ' 连击 · ' : '') + text;
   const rect = b.getBoundingClientRect(),
     v = $('view').getBoundingClientRect();
@@ -808,7 +1048,6 @@ function effect(m, type, text, combo = 0) {
   const shift = (clamp(center, v.left + half, v.right - half) - center) / scale;
   say.style.marginLeft = shift + 'px';
   say.style.setProperty('--tip', -shift + 'px');
-  b.querySelector('.burst')?.remove();
   const fx = document.createElement('span');
   fx.className = 'burst ' + type;
   fx.innerHTML =
@@ -819,14 +1058,6 @@ function effect(m, type, text, combo = 0) {
         : '<em>✦</em>';
   b.append(fx);
   setTimeout(() => fx.remove(), 850);
-  animationTimers.set(
-    m.id,
-    setTimeout(() => {
-      say.hidden = true;
-      b.removeAttribute('data-fx');
-      animationTimers.delete(m.id);
-    }, 2400),
-  );
 }
 function nextReply(node, key) {
   // Each member goes through a shuffled deck per tool, without repeating at the boundary.
@@ -849,7 +1080,7 @@ function nextReply(node, key) {
   deck.last = deck.remaining.pop();
   return deck.last;
 }
-function play(m, type, group = false) {
+function play(m, type, { group = false, quiet = false } = {}) {
   if (!m) return;
   if (!group) sound(type);
   const d = daily(m.id);
@@ -864,7 +1095,7 @@ function play(m, type, group = false) {
     chains.set(m.id, { n: combo, t });
   }
   const key = type === 'whip' ? type : snackIcons[snack];
-  const text = milestones[combo] || nextReply(nodes.get(m.id), key);
+  const text = quiet ? '' : milestones[combo] || nextReply(nodeFor(m.id), key);
   effect(m, type, text, combo);
   if (!group) {
     put('fun', fun);
@@ -872,6 +1103,20 @@ function play(m, type, group = false) {
   }
 }
 
+function setRally(open, restoreFocus = false) {
+  $('rallyMenu').hidden = !open;
+  $('rallyToggle').setAttribute('aria-expanded', open);
+  if (restoreFocus) $('rallyToggle').focus({ preventScroll: true });
+}
+function dismissRally(event) {
+  if (!$('rallyMenu').hidden && !$('rally').contains(event.target)) setRally(false);
+}
+// On narrow screens the zoom controls move when this row closes. Let a
+// pointer click land on its original button before moving the controls.
+document.addEventListener('click', dismissRally);
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches(':focus-visible')) dismissRally(e);
+});
 const titles = {
   settings: '农场设置',
   health: '连接与资源',
@@ -879,13 +1124,15 @@ const titles = {
   assign: '成员设置',
   zone: '修改分区名称',
   snack: '选择投喂物',
-  rally: '集合',
 };
 function openPanel(name, target) {
+  if (name === 'rally') return setRally($('rallyMenu').hidden);
   if (name === 'list') {
+    if (tab === 'jobs' || filter === 'job') filter = '';
+    returnToJobs = false;
     tab = tab === 'list' && !document.body.classList.contains('closed') ? 'detail' : 'list';
     document.body.classList.remove('closed');
-    side();
+    draw();
     return;
   }
   if (name === 'assign' && !target) target = selected();
@@ -941,12 +1188,6 @@ function openPanel(name, target) {
           )
           .join('') +
         '</div>',
-    );
-  }
-  if (name === 'rally') {
-    set(
-      el,
-      '<p>只在本页播放互动动画。真实任务状态保持不变。</p><div class="tabs"><button data-group="join">点名集合</button><button data-group="whip">全体督工</button><button data-group="food">全体投喂</button></div>',
     );
   }
   if (!$('modal').open) $('modal').showModal();
@@ -1129,6 +1370,15 @@ document.addEventListener('click', (e) => {
     refresh();
     return;
   }
+  if (d.jobs !== undefined)
+    return showJobs(d.jobs, { search: b.classList.contains('job-summary') ? query : '' });
+  if (d.script !== undefined) {
+    openScripts.set(d.script, b.getAttribute('aria-expanded') !== 'true');
+    jobList();
+    return;
+  }
+  if (b === $('all') && returnToJobs && tab === 'detail')
+    return showJobs(jobProject, { restore: true });
   if (d.zone !== undefined) return openPanel('zone', d.zone);
   if (d.panel) return openPanel(d.panel);
   if (d.mode) return toggleMode(d.mode);
@@ -1154,7 +1404,15 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (d.state !== undefined) {
+    if (
+      d.state === 'job' &&
+      (filter !== 'job' || tab !== 'jobs' || document.body.classList.contains('closed'))
+    ) {
+      filter = 'job';
+      return showJobs();
+    }
     filter = filter === d.state ? '' : d.state;
+    if (tab === 'jobs') tab = 'list';
     draw();
     if (filter && !model.members.some((m) => m.state === filter))
       toast('暂时没有' + stateNames[filter] + '的成员');
@@ -1170,24 +1428,29 @@ document.addEventListener('click', (e) => {
     side();
   }
   if (d.group) {
-    $('modal').close();
+    setRally(false, true);
     overview();
     const items = model.members.filter((m) => m.state !== 'job');
     if (d.group !== 'join') sound(d.group);
+    const speaker = items.find((m) => m.id === focusId) || items[0];
     for (let m of items) {
-      if (d.group === 'join') effect(m, 'join', '到！');
-      else play(m, d.group, true);
+      const quiet = items.length > 12 && m !== speaker;
+      if (d.group === 'join') effect(m, 'join', quiet ? '' : '到！');
+      else play(m, d.group, { group: true, quiet });
     }
     put('fun', fun);
     side();
-    toast('已点名 ' + items.length + ' 位成员 · 纯娱乐');
+    const action = { join: '点名', food: '投喂', whip: '督工' }[d.group];
+    toast('已' + action + ' ' + items.length + ' 位成员 · 纯娱乐');
   }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || $('modal').open) return;
+  if (!$('rallyMenu').hidden) return setRally(false, true);
   if (mode) toggleMode(mode);
   else if (filter) {
     filter = '';
+    if (tab === 'jobs') tab = 'list';
     draw();
   } else closeSide();
 });
@@ -1198,6 +1461,7 @@ viewport.onwheel = (e) => {
   scaleTo(zoom * Math.exp(-e.deltaY * 0.0012), e.clientX - r.left, e.clientY - r.top);
 };
 viewport.onpointerdown = (e) => {
+  dismissRally(e);
   if (e.button !== 0 || e.target.closest('button')) return;
   viewport.setPointerCapture(e.pointerId);
   drag = [e.clientX, e.clientY, panX, panY];
