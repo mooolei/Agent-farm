@@ -1,0 +1,471 @@
+/* Only decorative layers ignore pointer input. Actors remain real buttons. */
+.breeze {
+  display: inline-block;
+  background: url(breeze.png) no-repeat;
+  background-size: 400% 400%;
+  aspect-ratio: 1;
+  width: 100%;
+  flex: none;
+  pointer-events: none;
+}
+#sky {
+  padding: 3px 9px 3px 6px;
+  gap: 5px;
+  font-size: 0.9em;
+  color: var(--green);
+  background: var(--shade);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+#sky:hover {
+  background: var(--pale);
+}
+#sky .breeze {
+  width: 29px;
+}
+#radio {
+  position: fixed;
+  bottom: 3px;
+  right: calc(2vw + 170px);
+  height: 27px;
+  max-width: calc(100vw - 1020px);
+  overflow: hidden;
+  font-size: 13px;
+  z-index: 1;
+  color: var(--green);
+  padding: 2px 11px;
+}
+#radio span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#radio .icon {
+  width: 16px;
+  color: #c68a39;
+}
+#waiting {
+  position: absolute;
+  right: 9px;
+  top: 12px;
+  z-index: 6;
+  gap: 3px;
+  padding: 3px 9px 3px 2px;
+  color: #7a441c;
+  background: #fff3c4;
+  font-size: 13px;
+  font-weight: 750;
+  border: 2px solid #fffcdf;
+  border-radius: 14px;
+  box-shadow: 0 2px 6px #65512140;
+}
+#waiting .breeze {
+  width: 32px;
+}
+#waiting:hover {
+  background: #ffe79b;
+}
+#waiting:active {
+  translate: 0 1px;
+}
+.in-town #waiting {
+  display: none;
+}
+.person[data-status='wait'] .mood {
+  width: auto;
+  background: none;
+  animation: flag 2.3s ease-in-out infinite;
+  pointer-events: auto;
+  right: -10px;
+  top: 23%;
+}
+.wait-card {
+  display: block;
+  padding: 0 5px;
+  border: 2px solid #fff9df;
+  border-radius: 7px;
+  line-height: 21px;
+  background: #ffc448;
+  box-shadow:
+    0 2px 0 #ab6f1e,
+    0 4px 9px #8155174a;
+  color: #643a12;
+  font-size: 13px;
+  font-weight: 850;
+  rotate: 7deg;
+}
+.wait-card::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  bottom: -14px;
+  width: 5px;
+  height: 14px;
+  border-radius: 2px;
+  background: #a86527;
+}
+.person[data-status='wait'] .tag {
+  box-shadow: 0 0 0 2px #f6a11a;
+  background: #fff6cf;
+}
+.person[data-status='wait'] .wait-card:hover {
+  scale: 1.1;
+}
+@keyframes flag {
+  50% {
+    translate: 0 -4px;
+  }
+}
+#air {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.air-spot {
+  position: absolute;
+  display: block;
+  line-height: 0;
+  filter: drop-shadow(0 3px 1px #52401c26);
+}
+.butter {
+  animation: flit 16s ease-in-out infinite;
+}
+.butter .breeze {
+  animation: wings 0.65s ease-in-out infinite;
+}
+.gust {
+  animation: flit 5.4s ease-in-out infinite;
+}
+.fly1 {
+  animation-delay: -6s;
+}
+.fly2 {
+  animation-delay: -10s;
+}
+.cloud {
+  opacity: 0.81;
+  animation: float-cloud 22s ease-in-out infinite alternate;
+}
+.cloud.second {
+  animation-delay: -9s;
+}
+.mine {
+  filter: drop-shadow(0 0 12px #ffd445);
+}
+.keeper b {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  color: #7b3817;
+  background: #ffdc8c;
+  font-size: 13px;
+  line-height: 22px;
+  padding: 0 5px;
+  border: 2px solid #a96f2c;
+  border-radius: 7px;
+  rotate: 7deg;
+}
+.shipping .h1,
+.lit .h1 {
+  filter: drop-shadow(0 0 14px #ff9d13);
+}
+.lit .h1:before {
+  content: '';
+  position: absolute;
+  inset: 26%;
+  background: radial-gradient(ellipse, #ffd154aa, transparent 70%);
+}
+.breezy .tree {
+  animation-duration: 2s;
+}
+.truck {
+  animation: delivery 26s ease-in-out infinite;
+}
+.merchant {
+  animation: flag 4s ease-in-out infinite;
+}
+.meteor {
+  animation: starlight 26s ease-out infinite;
+}
+.drizzle {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    112deg,
+    transparent 0 29px,
+    #f5fcffb8 30px 31px,
+    transparent 32px 96px
+  );
+  mask-image: repeating-linear-gradient(
+    transparent 0 56px,
+    black 57px 65px,
+    transparent 66px 119px
+  );
+  animation: rainfall 1.8s linear infinite;
+  opacity: 0.55;
+}
+@keyframes delivery {
+  0%,
+  100% {
+    translate: -200px 0;
+    opacity: 0;
+  }
+  3% {
+    translate: -160px 0;
+    opacity: 1;
+  }
+  13%,
+  21% {
+    translate: 0 0;
+    opacity: 1;
+  }
+  30% {
+    translate: 121px 0;
+    opacity: 1;
+  }
+  34%,
+  99% {
+    translate: 151px 0;
+    opacity: 0;
+  }
+}
+@keyframes starlight {
+  0% {
+    opacity: 0;
+    translate: 115px -52px;
+  }
+  1.5% {
+    opacity: 1;
+  }
+  6%,
+  100% {
+    opacity: 0;
+    translate: -210px 108px;
+  }
+}
+@keyframes flit {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: -12deg;
+  }
+  25% {
+    translate: 50px -30px;
+    rotate: 18deg;
+  }
+  52% {
+    translate: 135px 21px;
+    rotate: 10deg;
+  }
+  78% {
+    translate: 66px 56px;
+    rotate: -14deg;
+  }
+}
+@keyframes wings {
+  50% {
+    scale: 0.55 1;
+  }
+}
+@keyframes float-cloud {
+  to {
+    translate: 142px 10px;
+  }
+}
+@keyframes rainfall {
+  to {
+    mask-position: 0 119px;
+  }
+}
+.nature {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+  font-size: 12px;
+  padding-top: 12px;
+  line-height: 1.75;
+}
+.nature strong {
+  border-radius: 10px;
+  padding: 0 7px;
+  background: var(--pale);
+  color: var(--green);
+}
+.nature span {
+  font-weight: 650;
+  color: #cc5c59;
+}
+.night .nature span {
+  color: #ffaaa1;
+}
+.nature small {
+  font-size: 11.5px;
+  color: var(--quiet);
+}
+.nature p {
+  width: 100%;
+  color: var(--quiet);
+}
+#details .nature + section {
+  padding-top: 9px;
+}
+#chaser {
+  position: fixed;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  --size: 55px;
+}
+#chaser .sprite {
+  animation: walk 0.5s infinite;
+}
+#chaser .icon {
+  position: absolute;
+  right: -12px;
+  top: 0;
+  font-size: 25px;
+  rotate: 20deg;
+}
+.person[data-bond='heart'][data-fx='food'] .burst em {
+  color: #fa5176;
+  scale: 1.35;
+}
+.person[data-bond='cheer'][data-fx='food'] .body {
+  animation: cheer 0.52s ease-in-out 3;
+}
+@keyframes cheer {
+  50% {
+    translate: 0 -12px;
+    rotate: -8deg;
+  }
+}
+.person.stroll.walking .sprite {
+  background-image: url(breeze.png);
+  animation: strides 0.52s steps(1) infinite;
+}
+.person.stroll.walking .body {
+  animation: walk 0.7s ease-in-out infinite;
+}
+.person.stroll.walking.west .sprite {
+  scale: -1 1;
+}
+.person.stroll.walking .mood {
+  opacity: 0;
+}
+@keyframes strides {
+  0%,
+  100% {
+    background-position: var(--stride) 0%;
+  }
+  50% {
+    background-position: var(--stride2) 0%;
+  }
+}
+.forecast strong {
+  display: flex;
+  align-items: center;
+  font-size: 23px;
+  gap: 10px;
+}
+.forecast .breeze {
+  width: 63px;
+}
+.forecast ol {
+  padding: 0;
+  list-style: none;
+}
+.forecast li {
+  display: flex;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: 14px;
+}
+.forecast li span {
+  margin-left: auto;
+  color: var(--quiet);
+}
+.forecast time {
+  color: var(--green);
+}
+.forecast button {
+  margin-top: 14px;
+}
+.forecast .sky-market {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  color: var(--green);
+  padding: 5px 12px;
+  gap: 10px;
+}
+.sky-market .icon {
+  margin-left: auto;
+  transform: rotate(180deg);
+}
+.identity .edit-name {
+  max-width: 100%;
+  text-wrap: balance;
+}
+.identity .edit-name.long {
+  font-size: 0.83em;
+  line-height: 1.35;
+}
+.sleeping *,
+.sleeping *::before,
+.sleeping *::after {
+  animation-play-state: paused !important;
+}
+.quiet-farm
+  :is(
+    #radio,
+    #chaser,
+    .say,
+    .burst,
+    #air,
+    #modes [data-mode],
+    #rally,
+    #details .nature,
+    #details section:has(.duo)
+  ) {
+  display: none;
+}
+.quiet-farm #map:after {
+  display: none;
+}
+.person.resting-frame:not([data-fx], :hover, .walking) :is(.body, .mood, .sprite) {
+  animation: none;
+}
+@media (max-width: 1239px) {
+  #radio {
+    display: none;
+  }
+  #sky b {
+    display: none;
+  }
+  #sky {
+    padding: 2px;
+    border: none;
+    background: none;
+  }
+}
+@media (max-width: 959px) {
+  #waiting span:not(.breeze) {
+    display: none;
+  }
+  #waiting {
+    padding: 1px;
+    border-radius: 50%;
+  }
+}
+@media (max-width: 399px) {
+  #sky {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,27 @@
+[Unit]
+Description=Agent Town game ledger
+After=local-fs.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+RuntimeDirectory=agent-game
+RuntimeDirectoryMode=0755
+StateDirectory=agent-game
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -EsBu /opt/agent-town/game_service.py --socket /run/agent-game/farm.sock --db /var/lib/private/agent-game/farms.sqlite --login-users
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectProc=invisible
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

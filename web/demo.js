@@ -64,8 +64,16 @@ function demoSnapshot() {
   const ranks = members
     .filter((m) => m.state !== 'job')
     .map((m) => ({ id: m.id, name: m.name, ...m.today }));
+  const weather = Math.floor(elapsed / 45) % 4;
   return {
     ts,
+    weather: {
+      ts,
+      cpu: weather === 1 ? 'wind' : 'calm',
+      ram: weather === 2 ? 'rain' : 'calm',
+      gpu: weather === 3 ? 'bright' : 'calm',
+      disk: 'calm',
+    },
     members,
     ranks,
     warnings: [],

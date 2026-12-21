@@ -7,9 +7,20 @@
     <link rel="icon" href="sprout.svg" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="town.css" />
-    <script defer src="map.js"></script>
+    <link rel="stylesheet" href="life.css" />
+    <link rel="stylesheet" href="garden.css" />
     <script defer src="demo.js"></script>
+    <script defer src="map.js"></script>
     <script defer src="town.js"></script>
+    <script defer src="life.js"></script>
+    <script defer src="garden.js"></script>
+    <link rel="stylesheet" href="post.css" />
+    <script defer src="post.js"></script>
+    <link rel="stylesheet" href="plaza.css" />
+    <script defer src="plaza.js"></script>
+    <link rel="stylesheet" href="cinema.css" />
+    <script defer src="film.js"></script>
+    <script defer src="cinema.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -17,6 +28,7 @@
       <h1><img src="sprout.svg" alt="" />Agent 农场</h1>
       <nav id="summary" aria-label="按状态筛选"></nav>
       <div class="live">
+        <button id="sky" aria-label="服务器天气与小镇广播" data-panel="sky" hidden></button>
         <button id="health" data-panel="health"><i></i><span>连接中</span></button
         ><time id="clock"></time>
         <button data-panel="settings" title="设置" aria-label="设置" data-icon="settings"></button>
@@ -28,6 +40,8 @@
           <div id="world">
             <svg id="ground" xmlns="http://www.w3.org/2000/svg"></svg>
             <div id="zones"></div>
+            <div id="air" aria-hidden="true"></div>
+            <div id="homestead"></div>
             <div id="people"></div>
             <div id="effects"></div>
           </div>
@@ -35,6 +49,7 @@
         </div>
         <div id="townBar" hidden>
           <strong id="townName"></strong>
+          <button id="townSquare" data-square="enter" hidden>去广场</button>
           <div id="townPages">
             <button id="townPrev" aria-label="上一页邻居" data-icon="back"></button>
             <span id="townPage" aria-live="polite"></span>
@@ -53,6 +68,7 @@
         </section>
         <div id="filter" hidden></div>
         <div id="banner" role="status" hidden></div>
+        <button id="waiting" hidden></button>
         <div id="zoom" class="tools">
           <button id="less" aria-label="缩小" data-icon="minus"></button
           ><button id="percent" title="恢复默认缩放">100%</button>
@@ -70,6 +86,17 @@
           </button>
         </div>
         <div id="modes" class="tools">
+          <div id="farmTools" hidden>
+            <button
+              id="farmToggle"
+              aria-expanded="false"
+              aria-controls="farmMenu"
+              title="经营我的农场"
+            >
+              <img src="sprout.svg" alt="" /><span>经营</span><b hidden></b>
+            </button>
+            <div id="farmMenu" role="group" aria-label="农场生活" hidden></div>
+          </div>
           <button data-mode="whip" title="鞭子模式 · 仅娱乐" data-icon="whip">督工</button>
           <button data-mode="food" title="投喂模式" data-icon="food">投喂</button>
           <div id="rally">
@@ -102,8 +129,112 @@
         <div id="details"></div>
         <footer><button id="all" data-icon="list" data-panel="list">全部成员</button></footer>
       </aside>
+      <section id="plaza" aria-label="小镇广场" hidden>
+        <div id="plazaLand">
+          <div id="plazaMap">
+            <div id="plazaBase"></div>
+            <div id="plazaLots"></div>
+            <div id="plazaGuide"></div>
+            <div id="plazaFx" aria-hidden="true"></div>
+          </div>
+          <div id="plazaWeather" aria-hidden="true"></div>
+          <div id="plazaBar">
+            <button data-square="home" data-icon="back">回家</button>
+            <button data-square="jump" hidden></button>
+            <button data-square="go" data-arg="calendar" data-icon="clock">活动日历</button>
+          </div>
+          <div id="plazaNote" role="status" hidden></div>
+        </div>
+        <aside id="plazaSide">
+          <div class="sidehead">
+            <h2>小镇广场</h2>
+            <button data-square="leave" data-icon="x" aria-label="退出广场"></button>
+          </div>
+          <div id="plazaInfo"></div>
+          <div id="plazaTabs"></div>
+        </aside>
+      </section>
     </main>
     <div id="metrics" title="进程资源概览"></div>
+    <button id="radio" data-panel="sky" hidden></button>
+    <dialog id="cinema" aria-labelledby="filmTitle">
+      <div class="sidehead">
+        <h2 id="filmTitle">农场放映机</h2>
+        <button id="filmClose" data-icon="x" title="关闭放映机" aria-label="关闭放映机"></button>
+      </div>
+      <div id="filmBox">
+        <div class="film-header">
+          <label
+            >回放日期
+            <select id="filmDate" aria-label="回放日期"></select
+          ></label>
+          <span id="filmRange"></span>
+          <button id="filmRefresh" title="更新今天的时间轴">刷新</button>
+          <label><input type="checkbox" id="filmRecord" />记录延时摄影</label>
+        </div>
+        <div class="film-stage">
+          <canvas id="filmScreen" width="800" height="450" aria-label="匿名农场回放"></canvas>
+          <img id="filmPreview" alt="已编码的匿名 GIF 预览" hidden />
+          <div id="filmEmpty" role="status">正在装入胶片…</div>
+        </div>
+        <div id="filmTools">
+          <div class="film-time">
+            <canvas id="filmBins" width="864" height="18" aria-hidden="true"></canvas>
+            <input
+              id="filmSeek"
+              type="range"
+              min="0"
+              max="287"
+              step="1"
+              value="0"
+              aria-label="回放时间"
+            />
+          </div>
+          <div class="film-labels" aria-hidden="true">
+            <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span
+            ><span>24:00</span>
+          </div>
+          <div class="film-buttons">
+            <button id="filmPlay" class="sprout-btn">播放</button>
+            <button
+              id="filmBack"
+              data-icon="back"
+              title="上一格有记录的画面"
+              aria-label="上一格记录"
+            ></button>
+            <output id="filmTime"></output>
+            <button
+              id="filmNext"
+              data-icon="forward"
+              title="下一格有记录的画面"
+              aria-label="下一格记录"
+            ></button>
+            <select id="filmSpeed" aria-label="播放倍速">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+            <span id="filmGap">橙色待回复 · 灰色未观测</span>
+            <button id="filmExport" class="honey-btn">导出 GIF</button>
+          </div>
+        </div>
+        <div id="filmEncoding" hidden>
+          <span id="filmProgress" role="status"></span><progress max="288" value="0"></progress>
+          <button id="filmCancel">取消导出</button>
+        </div>
+        <div id="filmResult" hidden>
+          <strong>GIF 预览</strong><span></span>
+          <button id="filmReturn">返回回放</button>
+          <a id="filmSave" class="sprout-btn">下载 GIF</a>
+        </div>
+        <p id="filmNotice" role="status"></p>
+        <p class="film-help">
+          按北京时间每 5 分钟一格，整天约 30 秒。仅保留最近 7 天，画面最多 3.94
+          MiB。关闭后停止新增，旧记录按期清理。导出在本机完成，包含时间、状态、数量和装扮，不含姓名、项目或邻居。密集场景只画部分角色，数量以顶部为准。
+        </p>
+      </div>
+    </dialog>
     <dialog id="modal">
       <div class="sidehead">
         <h2 id="dialogTitle"></h2>

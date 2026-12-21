@@ -1,4 +1,4 @@
-// All HTTP requests in the browser tests are served in memory. Never record a live session.
+// Use only in-memory fixtures or isolated local test servers. Never record a live session.
 const { chromium } = require('playwright');
 const { mkdirSync, mkdtempSync } = require('node:fs');
 const { tmpdir } = require('node:os');
@@ -47,4 +47,13 @@ async function mockFarm(page, view = {}) {
     return route.fulfill({ path: path.join(__dirname, '..', 'web', name) });
   });
 }
-module.exports = { launch, base, out, mockFarm };
+// Poll from Node. The page deliberately disallows evaluating strings as scripts.
+async function until(page, predicate, timeout = 14000) {
+  const end = Date.now() + timeout;
+  do {
+    if (await page.evaluate(predicate)) return;
+    await page.waitForTimeout(75);
+  } while (Date.now() < end);
+  throw Error('Timed out observing ' + predicate);
+}
+module.exports = { launch, base, out, mockFarm, until };

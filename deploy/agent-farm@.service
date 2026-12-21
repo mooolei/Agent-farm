@@ -1,7 +1,7 @@
 [Unit]
 Description=Agent Farm for login UID %i
-Wants=agent-town.service agent-town-gateway.service
-After=systemd-logind.service agent-town.service agent-town-gateway.service
+Wants=agent-town.service agent-town-gateway.service agent-game.service agent-weather.service
+After=systemd-logind.service agent-town.service agent-town-gateway.service agent-game.service agent-weather.service
 
 [Service]
 Type=simple
@@ -11,7 +11,7 @@ StateDirectoryMode=0700
 ExecCondition=/usr/bin/test %i -ge 1000
 ExecCondition=/usr/bin/test %i -ne 65534
 ExecCondition=/usr/bin/python3 -EsB /opt/agent-town/town.py --check-account
-ExecStart=/usr/bin/python3 -EsBu /opt/agent-town/server.py --managed --state-dir /var/lib/agent-farm/%i --town-socket /run/agent-town/town.sock --gateway /run/agent-town-gateway/http.sock
+ExecStart=/usr/bin/python3 -EsBu /opt/agent-town/server.py --managed --state-dir /var/lib/agent-farm/%i --town-socket /run/agent-town/town.sock --gateway /run/agent-town-gateway/http.sock --game /run/agent-game/farm.sock --weather /run/agent-weather/sky.json
 Restart=on-failure
 RestartSec=5
 UMask=0077

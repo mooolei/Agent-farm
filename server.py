@@ -1,7 +1,9 @@
 """Agent Farm on a shared Linux server. Never trust loopback alone."""
 
 import argparse
+from contextlib import ExitStack
 import errno
+import hmac
 import json
 import os
 import signal
@@ -22,21 +24,24 @@ if sys.platform == "linux":
     from observe import BASE, UID, Observer
     from town import TownClient, logged_in, town_connection
 
-VERSION = "2.0.0"
+VERSION = "3.0.0"
 WEB = Path(__file__).parent / "web"
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
-    "/demo.js": ("demo.js", "text/javascript; charset=utf-8"),
-    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-    "/style.css": ("style.css", "text/css; charset=utf-8"),
-    "/workers.png": ("workers.png", "image/png"),
-    "/props.png": ("props.png", "image/png"),
-    "/places.png": ("places.png", "image/png"),
-    "/town.js": ("town.js", "text/javascript; charset=utf-8"),
-    "/town.css": ("town.css", "text/css; charset=utf-8"),
-    "/map.js": ("map.js", "text/javascript; charset=utf-8"),
     "/sprout.svg": ("sprout.svg", "image/svg+xml"),
 }
+for suffix, mime, sources in (
+    (
+        "js",
+        "text/javascript; charset=utf-8",
+        "demo app map town life garden post plaza film cinema gif",
+    ),
+    ("css", "text/css; charset=utf-8", "style town life garden post plaza cinema"),
+    ("png", "image/png", "workers props places breeze garden winter post plaza"),
+):
+    for stem in sources.split():
+        name = stem + "." + suffix
+        ASSETS["/" + name] = (name, mime)
 
 
 def client_is_owner(sock):
@@ -73,19 +78,33 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def reply(self, status, data, mime="text/plain; charset=utf-8"):
+    def reply(self, status, data, mime="text/plain; charset=utf-8", *, snapshot=False):
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header(
             "Cache-Control", "private, max-age=3600" if mime == "image/png" else "no-store"
         )
         self.send_header("Content-Length", str(len(data)))
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        # Deliver credentials with the matching snapshot only, never to a script, demo,
+        # address bar navigation or a request from an unrelated site.
+        if (
+            snapshot
+            and self.headers.get("Sec-Fetch-Site") == "same-origin"
+            and self.headers.get("X-Farm-UI") == "1"
+        ):
+            self.send_header("X-Farm-Version", VERSION)
+            if self.server.game:
+                self.send_header("X-Farm-Key", self.server.game.key)
+            if self.server.reels:
+                self.send_header("X-Reel-Key", self.server.reels.key)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "default-src 'none'; script-src 'self'; worker-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         )
         self.end_headers()
         self.wfile.write(data)
@@ -97,20 +116,115 @@ class Handler(BaseHTTPRequestHandler):
         if "Content-Length" in self.headers or "Transfer-Encoding" in self.headers:
             self.close_connection = True
             return self.reply(400, b"")
-        path = urlsplit(self.path).path
+        try:
+            path = urlsplit(self.path).path
+        except ValueError:
+            return self.reply(400, b"Invalid path")
+        if path == "/api/game":
+            return self.game_request(False)
+        if path == "/api/reels" or path.startswith("/api/reels/"):
+            return self.game_request(False, True)
         if path == "/api/snapshot":
             item = self.server.current
             if item and time.monotonic() - item[0] < 15:
-                return self.reply(200, item[1], "application/json; charset=utf-8")
+                return self.reply(200, item[1], "application/json; charset=utf-8", snapshot=True)
             return self.reply(503, b"Sensor unavailable")
         if path not in ASSETS:
             return self.reply(404, b"Not found")
         name, mime = ASSETS[path]
         return self.reply(200, (WEB / name).read_bytes(), mime)
 
+    def do_POST(self):
+        if self.path == "/api/reels":
+            return self.game_request(True, True)
+        if self.path != "/api/game":
+            self.close_connection = True
+            return self.reply(501, b"Unsupported method")
+        return self.game_request(True)
+
+    def game_request(self, write, reels=False):
+        from town import decode, encode
+
+        h = self.headers
+        link = self.server.reels if reels else self.server.game
+        endpoint = "/api/reels" if reels else "/api/game"
+        day = self.path[len(endpoint) + 1 :] if reels and not write else ""
+        self.close_connection = write or self.close_connection
+        host = h.get("Host", "")
+        key = h.get("X-Farm-Key", "")
+        required = ["Host", "X-Farm-Key", "Sec-Fetch-Site"]
+        if write:
+            required.extend(("Origin", "Content-Length", "Content-Type"))
+        if (
+            not self.allowed
+            or not link
+            or not origin_ok(h, self.connection.getsockname()[1])
+            or any(len(h.get_all(name, [])) != 1 for name in required)
+            or h.get("Sec-Fetch-Site") != "same-origin"
+            or "Transfer-Encoding" in h
+            or self.path != endpoint + ("/" + day if day else "")
+            or (day and len(day) != 10)
+            or not key.isascii()
+            or not hmac.compare_digest(key, link.key)
+            or (
+                write
+                and (
+                    h.get("Origin") != "http://" + host
+                    or h.get("Content-Type") != "application/json"
+                )
+            )
+        ):
+            self.close_connection = True
+            return self.reply(403, b"Forbidden")
+        if not self.server.current or time.monotonic() - self.server.current[0] >= 15:
+            return self.reply(503, b"Sensor unavailable")
+        from ledger import Reject
+
+        try:
+            link.limit()
+        except Reject:
+            return self.reply(429, b"Slow down")
+        try:
+            command = {"op": "view"}
+            if write:
+                length = h["Content-Length"]
+                if not length.isascii() or not length.isdecimal() or not 1 <= int(length) <= 16384:
+                    return self.reply(400, b"Bad length")
+                command = decode(self.rfile.read(int(length)), 16384)
+                if type(command) is not dict or command.get("op") == "view":
+                    return self.reply(400, b"Bad action")
+            result = link.browser(command, day) if reels else link.browser(command)
+            return self.reply(
+                200 if result["ok"] else 409, encode(result), "application/json; charset=utf-8"
+            )
+        except Reject as exc:
+            return self.reply(
+                400, encode({"ok": False, "reason": str(exc)}), "application/json; charset=utf-8"
+            )
+        except (ValueError, TypeError, RecursionError, KeyError, OverflowError):
+            return self.reply(400, b"Invalid input")
+        except (OSError, RuntimeError):
+            return self.reply(503, b"Game unavailable")
+
+
+def capture(farm, state):
+    """Settle locally before projecting the public browser response."""
+    if game := getattr(farm, "game", None):
+        game.observe(state)
+    for member in state["members"]:
+        member.pop("round", None)
+        member.pop("confirmed", None)
+    if camera := getattr(farm, "reels", None):
+        camera.observe(state, game.appearance(state["ts"]) if game else None)
+    farm.current = (time.monotonic(), json.dumps(state, ensure_ascii=False).encode())
+
 
 class Farm(ThreadingHTTPServer):
     current = None
+    weather_file = None
+    weather = None
+    game = None
+    reels = None
     request_queue_size = 16
 
     def handle_error(self, request, client_address):
@@ -157,6 +271,14 @@ class Farm(ThreadingHTTPServer):
                 connected = False
             stop.wait(1)
 
+    def forecast(self, stop):
+        from weather import Station
+
+        station = Station(Path("/"))
+        while not stop.is_set():
+            self.weather = station.sample()
+            stop.wait(12)
+
     def monitor(self, observer, town, managed, stop):
         owner = pwd.getpwuid(UID).pw_name if town.path else None
         last = None
@@ -175,9 +297,17 @@ class Farm(ThreadingHTTPServer):
                 sleeping = managed and connected is False and not town.presence.present
                 if sleeping:
                     self.current = None
+                    if getattr(self, "game", None):
+                        self.game.withdraw()
                     stop.wait(3)
                     continue
-                self.current = (time.monotonic(), json.dumps(state, ensure_ascii=False).encode())
+                if getattr(self, "weather_file", None):
+                    from weather import current
+
+                    state["weather"] = current(self.weather_file)
+                else:
+                    state["weather"] = getattr(self, "weather", None)
+                capture(self, state)
                 summary = (len(state["members"]), state["warnings"], state["town"]["status"])
                 if last != summary:
                     print(
@@ -207,13 +337,52 @@ def state_path(folder):
     return folder
 
 
+def start_game(stack, path, town, state):
+    from game_link import Link, LocalLink
+
+    if path:
+        link = Link(path, town.stop_file)
+    else:
+        from game_service import incarnation
+        from ledger import Ledger
+
+        account = pwd.getpwuid(UID)
+        owner = incarnation(account.pw_name, UID, account.pw_dir)
+        ledger = Ledger(state / "farm.sqlite", neighbors=False)
+        stack.callback(ledger.close)
+        link = LocalLink(ledger, owner)
+    stack.callback(link.close)
+    return link
+
+
 def run(args, state):
     shared_only = args.gateway is not None and args.port is None
     port = 8765 if args.port is None else args.port
-    with Farm(("127.0.0.1", port), Handler, bind_and_activate=not shared_only) as server:
+    with ExitStack() as stack:
+        server = stack.enter_context(
+            Farm(("127.0.0.1", port), Handler, bind_and_activate=not shared_only)
+        )
         observer = Observer(show_names=args.show_names, state_dir=state)
         town = TownClient(args.town_socket, state)
         stop = threading.Event()
+        if not args.no_game:
+            try:
+                server.game = start_game(stack, args.game, town, state)
+            except Exception as exc:
+                print("经营暂时不可用，请检查存档目录与权限。", type(exc).__name__, flush=True)
+        if not args.no_reels:
+            import reels
+
+            server.reels = reels.start(state, personal=True)
+            if server.reels:
+                stack.callback(server.reels.close)
+        if args.weather:
+            server.weather_file = args.weather
+        elif not args.no_weather:
+            forecast = threading.Thread(target=server.forecast, args=(stop,), daemon=True)
+            forecast.start()
+            stack.callback(forecast.join, 3)
+        stack.callback(stop.set)
         address = "小镇统一入口" if shared_only else f"http://127.0.0.1:{server.server_port}/"
         print("Agent 农场", VERSION, address, flush=True)
         worker = threading.Thread(
@@ -253,6 +422,13 @@ def main():
         "--show-names", action="store_true", help="本人页面显示项目名、会话标题和任务名"
     )
     parser.add_argument("--state-dir", type=Path, help="个人统计目录")
+    parser.add_argument("--no-reels", action="store_true", help="不启用匿名延时摄影")
+    game = parser.add_mutually_exclusive_group()
+    game.add_argument("--no-game", action="store_true", help="关闭经营与广场")
+    game.add_argument("--game", type=Path, help="使用小镇经营服务套接字")
+    weather = parser.add_mutually_exclusive_group()
+    weather.add_argument("--no-weather", action="store_true", help="关闭天气采样")
+    weather.add_argument("--weather", type=Path, help="读取小镇气象台文件")
     group = parser.add_argument_group("小镇部署")
     group.add_argument("--town-socket", type=Path, help="连接登记服务，启用共享")
     group.add_argument("--gateway", type=Path, help="从统一入口接收本人连接")
@@ -264,7 +440,7 @@ def main():
         parser.error("请直接用运行 Agent 的普通账号启动，勿对个人服务使用 sudo")
     if args.port is not None and not 0 <= args.port <= 65535:
         parser.error("端口范围为 0 到 65535")
-    if (args.managed or args.gateway) and not args.town_socket:
+    if (args.managed or args.gateway or args.game) and not args.town_socket:
         parser.error("小镇托管需要 --town-socket")
     os.umask(0o077)
     state = state_path(args.state_dir or BASE)

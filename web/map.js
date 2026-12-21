@@ -68,14 +68,24 @@ function sign(project, count, x, y, hasJobs = false) {
       hasJobs ? '<em class="job-count">' + icon('robot') + '<span></span></em>' : ''
     }</button>`;
 }
-function tile(index, cols = 4) {
-  return (
-    'background-position:' +
-    ((index % cols) * 100) / (cols - 1) +
-    '% ' +
-    (Math.floor(index / cols) * 100) / (cols - 1) +
-    '%'
-  );
+// The transparent 1254px sheets have 313.5px cells. A few crowns, boots and
+// leaves cross a nominal boundary. Shift the sample without rescaling the art.
+// Coordinates are shared with the independent canvas replay.
+const atlasX = {
+  garden: { 3: -5, 4: 7, 5: 4, 14: -13, 15: -12 },
+  plaza: { 9: -18, 10: -13 },
+};
+function atlasOffset(sheet, index) {
+  return [atlasX[sheet]?.[index] || 0, sheet === 'winter' && index < 8 ? 10 : 0];
+}
+function tilePosition(index, cols = 4, sheet = '') {
+  const [dx, dy] = atlasOffset(sheet, index);
+  const x = (index % cols) + dx / 313.5;
+  const y = Math.floor(index / cols) + dy / 313.5;
+  return `${(x * 100) / (cols - 1)}% ${(y * 100) / (cols - 1)}%`;
+}
+function tile(index, cols = 4, sheet = '') {
+  return 'background-position:' + tilePosition(index, cols, sheet);
 }
 function art(i, x, y, w, extra = '') {
   return (
@@ -122,7 +132,7 @@ function sprite(m, portrait = false) {
             ? 2
             : [0, 7, 8, 15, 9, 0, 14, 2][n % 8];
   if (m.state === 'idle' && !portrait) i = (n + (m.kind === 'Claude' ? 1 : 0)) % 2 ? 11 : 10;
-  return '<span class="sprite" style="' + tile(i) + '"></span>';
+  return `<span class="sprite" data-frame="${i}" style="background-position:var(--outfit,${tilePosition(i)});--winter-pos:${tilePosition(i, 4, 'winter')}"></span>`;
 }
 function defs() {
   return `<defs>
@@ -330,6 +340,7 @@ function planMap(members, viewWidth, viewHeight, single) {
   const restH = restHeight(W);
   const restCols = Math.ceil(rest.length / Math.max(1, Math.ceil(rest.length / beds(W))));
   const extra = H - minHeight;
+  const venues = [];
   const positions = new Map(),
     roads = [];
   let zones = '',
@@ -342,13 +353,24 @@ function planMap(members, viewWidth, viewHeight, single) {
         w = W / colsInRow - 72,
         x = (col * W) / colsInRow + 36,
         h = band - 45;
-      let b = places[proj]?.[1] ?? hash(proj) % 9;
+      let b = places[proj]?.[1] ?? [1, 3, 4, 6, 8][hash(proj) % 5];
       let onLeft = single ? rows.indexOf(row) % 2 === 0 : col === 0;
       let bw = items.length > 6 ? 130 : 156,
         bx = onLeft ? x : x + w - bw,
         by = y + 46 + (h - 55 - bw) * 0.4;
       let tx = onLeft ? x + bw - 3 : x,
         tw = w - bw + 3;
+      venues.push({
+        empty: !items.length,
+        project: proj,
+        bx,
+        by,
+        bw,
+        b,
+        edge: y + h,
+        onLeft,
+        field: { x: tx, w: tw, top: y + 55, h: h - 58 },
+      });
       let area = '';
       if (b === 0) {
         area += `<g transform="translate(${tx + 1} ${y + 61})"><rect width="${tw - 1}" height="${h - 68}" rx="30" fill="url(#soil)" stroke="#b68148" stroke-width="3"/></g>`;
@@ -397,7 +419,14 @@ function planMap(members, viewWidth, viewHeight, single) {
         zones +=
           prop(assets[2], right + 15, y + 38, Math.min(75, size - 12)) +
           prop(b === 2 ? 9 : 8, left, y + 39, Math.min(78, size));
-        if (n === 0) zones += prop(b === 2 ? 10 : 0, tx + tw / 2 - 66, y + h / 2 - 42, 132);
+        if (n === 0)
+          zones += prop(
+            b === 2 ? 10 : 0,
+            tx + tw / 2 - 66,
+            y + h / 2 - 42,
+            132,
+            'vacancy plot-' + (venues.length - 1),
+          );
       }
       if (n === 0 && b === 0) zones += prop(1, tx + tw - 92, y + h - 93, 95);
 
@@ -425,6 +454,7 @@ function planMap(members, viewWidth, viewHeight, single) {
     art(7, single ? -17 : 43, y - 20, single ? 128 : 171, 'tree') +
     (single ? '' : art(5, W - 174, y - 1, 143, 'tree')) +
     sign('', rest.length, single ? 64 : 118, y - 4);
+  const walks = new Map();
   rest.forEach((m, i) => {
     let row = Math.floor(i / restCols),
       size = Math.min(restCols, rest.length - row * restCols),
@@ -434,6 +464,21 @@ function planMap(members, viewWidth, viewHeight, single) {
       y + 52 + row * 104,
       83,
     ]);
+    // Constrain the entire clickable actor, including the name plate, to its own lane.
+    const [cx, cy] = positions.get(m.id);
+    const end = W - (single ? 5 : 156);
+    const start = single ? 120 : 198;
+    const dx = size === 1 ? 124 : Math.max(0, (gap - 99) / 2);
+    const extra = Math.max(0, (end - start - gap * size) / 2);
+    walks.set(m.id, {
+      left: Math.min(125, Math.max(0, cx - start - 49), dx + (i % restCols === 0 ? extra : 0)),
+      right: Math.min(
+        125,
+        Math.max(0, end - cx - 49),
+        dx + (i % restCols === size - 1 ? extra : 0),
+      ),
+      down: Math.max(0, Math.min(24, H - 152 - cy, i + restCols < rest.length ? 3 : 24)),
+    });
   });
-  return { zones, positions, roads, top, width: W, height: H };
+  return { zones, positions, roads, walks, venues, top, width: W, height: H };
 }

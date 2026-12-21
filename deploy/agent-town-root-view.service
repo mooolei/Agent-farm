@@ -1,13 +1,16 @@
 [Unit]
 Description=Unprivileged web view for the root farm
 Requires=agent-town-root-view.socket
-After=agent-town-root-view.socket agent-town-gateway.service
+Wants=agent-game.service agent-weather.service
+After=agent-town-root-view.socket agent-town-gateway.service agent-game.service agent-weather.service
 
 [Service]
 DynamicUser=yes
 RuntimeDirectory=agent-town-root-view
 RuntimeDirectoryMode=0755
-ExecStart=/usr/bin/python3 -EsBu /opt/agent-town/root_farm.py --view
+StateDirectory=agent-town-root-view
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -EsBu /opt/agent-town/root_farm.py --view --game /run/agent-game/farm.sock --weather /run/agent-weather/sky.json --camera /var/lib/private/agent-town-root-view
 Restart=on-failure
 RestartSec=3
 UMask=0077

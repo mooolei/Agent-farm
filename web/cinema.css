@@ -1,0 +1,243 @@
+.film-icon {
+  background: url(plaza.png) no-repeat;
+  background-size: 400% 400%;
+  width: 32px;
+  height: 32px;
+  border-radius: 0;
+}
+.film-settings {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-block: 7px;
+}
+.film-settings button {
+  font-weight: 700;
+  background: var(--mint);
+}
+.film-settings span {
+  color: var(--quiet);
+}
+#cinema {
+  width: min(94vw, calc(130vh - 323px), 1010px);
+  min-width: min(94vw, 710px);
+  max-height: 96vh;
+  --pad: 22px;
+}
+#cinema::backdrop {
+  background: #0f261fa1;
+}
+#filmBox {
+  padding: 0 var(--pad) 16px;
+}
+#cinema .sidehead {
+  padding-block: 12px;
+}
+#cinema .film-header,
+#cinema .film-buttons,
+#filmEncoding,
+#filmResult,
+#cinema label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#cinema .film-header {
+  padding-block: 10px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+#cinema .film-header label:last-child {
+  margin-left: auto;
+  cursor: pointer;
+  gap: 6px;
+}
+#cinema select {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--shade);
+  padding: 6px 9px;
+  cursor: pointer;
+}
+#cinema input {
+  accent-color: #448c50;
+}
+#filmRecord {
+  width: 17px;
+  height: 17px;
+}
+#filmRange,
+#filmGap {
+  color: var(--quiet);
+  font-size: 14px;
+}
+#filmRefresh {
+  font-weight: 650;
+  color: var(--moss);
+  background: var(--mint);
+}
+.film-stage {
+  border-radius: 16px;
+  overflow: hidden;
+  position: relative;
+  background: #18372e;
+  aspect-ratio: 16/9;
+}
+#filmScreen,
+#filmPreview,
+#filmEmpty {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#filmEmpty {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #193d32;
+  font-weight: 600;
+  font-size: 17px;
+}
+.film-time {
+  height: 26px;
+  position: relative;
+  margin-top: 10px;
+}
+#filmBins {
+  height: 11px;
+  width: 100%;
+  position: absolute;
+  top: 8px;
+  border-radius: 7px;
+}
+#filmSeek {
+  position: absolute;
+  width: 100%;
+  height: 26px;
+  inset: 0;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+#filmSeek::-webkit-slider-thumb {
+  appearance: none;
+  height: 23px;
+  width: 12px;
+  border: 2px solid var(--paper);
+  border-radius: 5px;
+  background: #356440;
+  box-shadow: 0 1px 3px #25432999;
+}
+#filmSeek::-moz-range-thumb {
+  height: 21px;
+  width: 10px;
+  background: #356440;
+  border: 2px solid var(--paper);
+  border-radius: 5px;
+}
+#filmSeek::-moz-range-track {
+  background: none;
+}
+.film-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+}
+#cinema .film-buttons,
+#filmEncoding,
+#filmResult {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+#cinema .film-buttons button,
+#filmResult button,
+#filmSave,
+#filmCancel {
+  padding: 9px 14px;
+  font-weight: 700;
+  border-radius: 10px;
+}
+#cinema :disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#filmTime {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+#filmPlay {
+  min-width: 76px;
+}
+#filmGap {
+  margin-left: auto;
+}
+#filmSave {
+  text-decoration: none;
+  cursor: pointer;
+}
+#filmEncoding,
+#filmResult {
+  height: 86px;
+  justify-content: center;
+}
+#filmEncoding progress {
+  flex: 1;
+  accent-color: #48904e;
+  height: 16px;
+}
+#filmCancel,
+#filmReturn {
+  color: var(--moss);
+  background: var(--mint);
+}
+#filmResult span {
+  margin-right: auto;
+  color: var(--quiet);
+}
+#filmNotice:not(:empty) {
+  color: var(--oak);
+  margin-top: 10px;
+  font-size: 14px;
+}
+.film-help {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--quiet);
+  margin-top: 12px;
+}
+@media (max-width: 800px) {
+  #cinema {
+    --pad: 12px;
+  }
+  #filmGap {
+    display: none;
+  }
+  #filmTime {
+    font-size: 13px;
+  }
+  #filmResult {
+    height: auto;
+  }
+}
+
+/* Behind glass only the live snapshot needs to change. Do not animate hundreds of hidden actors. */
+.screening #map *,
+.screening #map *::before,
+.screening #map *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+#cinema::backdrop {
+  backdrop-filter: none;
+  background: #102d25bd;
+}
+#cinema label {
+  border: 0;
+  padding: 0;
+}

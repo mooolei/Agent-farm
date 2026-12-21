@@ -76,6 +76,7 @@ const town = (() => {
   function closePopup(focus = false) {
     const target = yards.get(popup) || $('townToggle');
     target.setAttribute('aria-expanded', String(target === $('townToggle') && active()));
+    addon('postOffice', 'leave');
     popup = '';
     $('townPopup').hidden = true;
     $('townInfo').replaceChildren();
@@ -341,7 +342,8 @@ const town = (() => {
         $('townInfo'),
         `<h3>${escapeText(m.name)}<small>${phase(m)}</small></h3>
         <div class="town-numbers">${totals}</div>
-        <p>${demo ? '演示数据，中心是你的农场。' : m.phase === 'hosted' ? '主人已下线，农场暂时托管。' : '只共享人数和任务数，个人详情留在各自的农场。'}</p>`,
+        <p>${demo ? '示例小镇，成员和任务都是虚构的。' : m.phase === 'hosted' ? '主人已下线，农场暂时托管。' : '成员和任务详情只在各自的农场显示。'}</p>` +
+          (addon('postOffice', 'card', m) || ''),
       );
       const width = viewport().clientWidth;
       x =
@@ -395,5 +397,23 @@ const town = (() => {
       if (popup && !e.target.closest('#townToggle,#townPopup,.yard')) closePopup();
     });
   }
-  return { init, sync, render, active, scale, handleZoom, home, leave, dismiss };
+  return {
+    init,
+    sync,
+    render,
+    active,
+    scale,
+    handleZoom,
+    home,
+    leave,
+    dismiss,
+    demo: () => demo,
+    neighbors: list,
+    selected: () => popup,
+    refreshCard: () => {
+      if (popup) info();
+    },
+    anchor: () => yards.get(popup),
+    closePopup,
+  };
 })();

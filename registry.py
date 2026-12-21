@@ -83,7 +83,7 @@ class TownServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
     def __init__(self, path, accounts, *, include_root=False):
         self.directory = Registry(accounts, include_root=include_root)
-        self.pending = set()
+        self.pending = {}
         self.guard = threading.Lock()
         parent = path.parent.stat()
         if (
@@ -106,18 +106,34 @@ class TownServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         if not name or (self.directory.accounts is not None and login_name(uid) != name):
             return False
         with self.guard:
-            if uid in self.pending:
+            # The client may already have received a reply while its server thread
+            # is still cleaning up. Allow one successor, keeping per-uid ordering.
+            queue = self.pending.setdefault(uid, {})
+            if len(queue) >= 2:
                 return False
-            self.pending.add(uid)
+            ready = threading.Event()
+            if not queue:
+                ready.set()
+            queue[request] = ready
             return True
 
     def process_request_thread(self, request, client_address):
         uid = peer_uid(request)
+        with self.guard:
+            ready = self.pending[uid][request]
         try:
-            super().process_request_thread(request, client_address)
+            if ready.wait(TIMEOUT):
+                super().process_request_thread(request, client_address)
+            else:
+                self.shutdown_request(request)
         finally:
             with self.guard:
-                self.pending.discard(uid)
+                queue = self.pending[uid]
+                del queue[request]
+                if queue:
+                    next(iter(queue.values())).set()
+                else:
+                    del self.pending[uid]
 
     def service_actions(self):
         self.directory.expire()

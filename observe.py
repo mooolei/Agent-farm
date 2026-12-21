@@ -261,6 +261,11 @@ def codex(locks, now, midnight, show_names=False):
                     done=done,
                 )
             )
+            # Opaque completion evidence, discarded before publishing the HTTP snapshot.
+            if turn["turn_id"]:
+                result[-1]["round"] = key("turn", str(ident) + "/" + str(turn["turn_id"]))
+            if turn["status"] == "completed" and turn["completed_at"] and live:
+                result[-1]["confirmed"] = int(turn["completed_at"])
         return result
 
 
@@ -273,10 +278,11 @@ def seconds(t):
         return 0
 
 
-def tail_events(path, stamp):
+def tail_events(path, stamp, proof=False):
     """Only keep event types and timestamps from the end of a Claude transcript."""
     events = []
     ended = False
+    confirmed = None
     with path.open("rb") as f:
         if stamp.st_size > 98304:
             f.seek(-98304, 2)
@@ -299,6 +305,16 @@ def tail_events(path, stamp):
         body = msg.get("content")
         cells = [c for c in body if isinstance(c, dict)] if isinstance(body, list) else []
         tool = next((c.get("name") for c in cells if c.get("type") == "tool_use"), None)
+        if (
+            proof
+            and not confirmed
+            and typ == "assistant"
+            and msg.get("stop_reason") == "end_turn"
+            and not row.get("isApiErrorMessage")
+            and not row.get("error")
+            and (not events or events[0][1] == "本轮完成")
+        ):
+            confirmed = (when, key("end", str(row.get("uuid") or msg.get("id") or when)))
         if (
             tool == "SubagentHandback"
             or msg.get("stop_reason") == "end_turn"
@@ -325,7 +341,7 @@ def tail_events(path, stamp):
             events.append([when, text])
         if len(events) >= 6:
             break
-    return events, ended
+    return (events, ended, confirmed) if proof else (events, ended)
 
 
 def claude_state(status, age, action, ended, sub):
@@ -372,12 +388,12 @@ class Claude:
                     title = safe_title(child_info.get("description"))
                 if child_info.get("finished") is True:
                     return
-        events, ended = [], False
+        events, ended, confirmed = [], False, None
         if stamp:
             tag = (stamp.st_ino, stamp.st_mtime_ns, stamp.st_size)
             if path not in self.cache or tag != self.cache[path][0]:
-                self.cache[path] = (tag, tail_events(path, stamp))
-            events, ended = self.cache[path][1]
+                self.cache[path] = (tag, tail_events(path, stamp, proof=True))
+            events, ended, confirmed = self.cache[path][1]
         at = seconds(meta.get("statusUpdatedAt")) or seconds(meta.get("updatedAt")) or now
         last = int(stamp.st_mtime) if stamp else at
         if not sub and at > last + 1:
@@ -396,7 +412,7 @@ class Claude:
         start = min(last, int(stamp.st_ctime)) if sub else min(last, at)
         if sub and events:
             start = min(start, events[-1][0])
-        return member(
+        item = member(
             "Claude",
             ident,
             project(meta.get("cwd", "")),
@@ -409,6 +425,10 @@ class Claude:
             parent=parent,
             title=title or ("Claude 子任务" if sub else ""),
         )
+
+        if confirmed and ended and state == "idle" and meta.get("status") != "error":
+            item["confirmed"], item["round"] = confirmed
+        return item
 
     def collect(self, processes, now):
         result = []
@@ -675,7 +695,7 @@ class Journal:
         self.saved = 0
         self.prev = {}
         self.data = {"ids": {}, "counts": {}, "day": "", "stats": {}}
-        if path.exists():
+        if path.exists() or path.is_symlink():
             if path.is_symlink() or path.stat().st_uid != UID or not path.is_file():
                 raise PermissionError("Untrusted state file")
             self.data = json.loads(path.read_text())

@@ -119,12 +119,24 @@ def reader(stop):
         observer = Observer(show_names=False, state_dir=STATE)
         town = TownClient(REGISTRY, STATE)
         sleeping = False
+        reported = False
+
+        def retract():
+            nonlocal reported
+            if reported:
+                try:
+                    publish({"user": "root", "ts": int(time.time()), "withdrawn": True})
+                except (OSError, ValueError):
+                    pass
+                reported = False
+
         try:
             while not stop.is_set():
                 started = time.monotonic()
                 connected = logged_in()
                 if connected is None or (sleeping and not connected):
                     town.withdraw()
+                    retract()
                     stop.wait(3)
                     continue
                 try:
@@ -134,10 +146,14 @@ def reader(stop):
                     sleeping = not connected and not town.presence.present
                     if not sleeping:
                         publish(state)
+                        reported = True
+                    else:
+                        retract()
                 except (OSError, ValueError, RuntimeError) as exc:
                     print("Reader unavailable", type(exc).__name__, flush=True)
                 stop.wait(max(1, 3 - (time.monotonic() - started)))
         finally:
+            retract()
             town.withdraw()
             observer.journal.save()
 
@@ -153,22 +169,36 @@ def handler_type():
     return RootHandler
 
 
-def view(stop):
+def view(stop, game=None, camera=None, weather_file=None):
+    from contextlib import ExitStack
+    from weather import current
     from gateway import is_root_viewer
 
     if not is_root_viewer(os.getuid()) or os.getuid() != os.geteuid():
         raise PermissionError("use the dedicated unprivileged viewer")
     if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
         raise RuntimeError("expected one systemd socket")
-    from server import Farm
+    from server import Farm, capture
 
     with (
+        ExitStack() as stack,
         socket.socket(fileno=3) as inbox,
         Farm(("127.0.0.1", 0), handler_type(), bind_and_activate=False) as farm,
     ):
         if inbox.family != socket.AF_UNIX or inbox.getsockname() != str(FEED):
             raise RuntimeError("unexpected listener")
         inbox.settimeout(1)
+        if camera:
+            import reels
+
+            farm.reels = reels.start(camera)
+            if farm.reels:
+                stack.callback(farm.reels.close)
+        if game:
+            from game_link import Link
+
+            farm.game = Link(game)
+            stack.callback(farm.game.close)
         visits = threading.Thread(target=farm.receive_visits, args=(GATEWAY, stop), daemon=True)
         visits.start()
         while not stop.is_set():
@@ -180,8 +210,14 @@ def view(stop):
                 continue
             with conn:
                 try:
-                    data = read_snapshot(conn)
-                    farm.current = (time.monotonic(), data)
+                    state = json.loads(read_snapshot(conn))
+                    if state.get("withdrawn"):
+                        farm.current = None
+                        if farm.game:
+                            farm.game.withdraw()
+                        continue
+                    state["weather"] = current(weather_file)
+                    capture(farm, state)
                 except (KeyError, OSError, TypeError, ValueError, RecursionError):
                     farm.current = None
 
@@ -191,12 +227,18 @@ def main():
     role = parser.add_mutually_exclusive_group(required=True)
     role.add_argument("--view", action="store_true")
     role.add_argument("--reader", action="store_true")
+    parser.add_argument("--game", type=Path)
+    parser.add_argument("--camera", type=Path)
+    parser.add_argument("--weather", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    (reader if args.reader else view)(stop)
+    if args.reader:
+        reader(stop)
+    else:
+        view(stop, args.game, args.camera, args.weather)
 
 
 if __name__ == "__main__":

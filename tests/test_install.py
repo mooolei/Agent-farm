@@ -1,11 +1,13 @@
 """Check both install plans inside a temporary directory. Never touch systemd."""
 
+import hashlib
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import server
 from deploy import install
 from town import load_accounts
 
@@ -39,6 +41,58 @@ class Installer(unittest.TestCase):
         self.assertIn(b"--login-users", public[install.SYSTEM / "agent-town.service"])
         with self.assertRaises(FileExistsError):
             install.preflight(self.root, public)
+
+    def test_static_routes_match_the_packaged_site(self):
+        assets = {name for name, _ in server.ASSETS.values()}
+        self.assertEqual(assets, set(install.WEB))
+        self.assertEqual(assets, {f.name for f in server.WEB.iterdir() if f.is_file()})
+        plan = install.payload(None)
+        self.assertNotIn(install.APP / "demo.py", plan)
+        self.assertIn(install.SYSTEM / "agent-weather.service", plan)
+        self.assertIn(install.SYSTEM / "agent-game.service", plan)
+        for name in assets:
+            self.assertEqual(plan[install.APP / "web" / name], (server.WEB / name).read_bytes())
+
+    def test_upgrade_preserves_scope_and_checks_files_before_writing(self):
+        files = install.payload({1201: "alice"})
+        entry = install.APP / "server.py"
+        old = b"example old server"
+        original = dict(files)
+        original[entry] = old
+        install.write_files(self.root, original)
+        self.assertRaises(FileExistsError, install.preflight, self.root, files, upgrade=True)
+        with patch.dict(install.V2, {"server.py": hashlib.sha256(old).hexdigest()}):
+            changes = install.preflight(self.root, files, upgrade=True)
+            self.assertEqual(changes, {entry: old})
+            for new in (install.payload(None), install.payload({1201: "other"})):
+                with self.assertRaises(FileExistsError):
+                    install.preflight(self.root, new, upgrade=True)
+            self.assertEqual((self.root / entry).read_bytes(), old)
+            (self.root / entry).write_bytes(b"edit after preview")
+            with self.assertRaises(FileExistsError):
+                install.write_files(self.root, files, changes)
+            self.assertEqual((self.root / entry).read_bytes(), b"edit after preview")
+
+    def test_upgrade_recovers_originals_after_interrupted_write(self):
+        first = install.APP / "server.py"
+        new = install.APP / "ledger.py"
+        second = install.APP / "observe.py"
+        originals = {first: b"old server", second: b"old observer"}
+        install.write_files(self.root, originals)
+        files = {first: b"new server", new: b"new ledger", second: b"new observer"}
+        replace = install.replace_file
+
+        def interrupt(path, data):
+            if path == self.root / second:
+                raise OSError("simulated interrupted write")
+            replace(path, data)
+
+        with patch.object(install, "replace_file", side_effect=interrupt):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                install.write_files(self.root, files, originals)
+        self.assertFalse((self.root / new).exists())
+        for key, data in originals.items():
+            self.assertEqual((self.root / key).read_bytes(), data)
 
     def test_conflicts_and_links_stop_before_writing(self):
         files = install.payload(None)

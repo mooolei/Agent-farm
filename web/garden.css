@@ -1,0 +1,542 @@
+:root {
+  --mint: #ecf7df;
+  --peach: #fff4dc;
+  --oak: #855820;
+  --moss: #447539;
+}
+.night {
+  --mint: #304839;
+  --peach: #493e30;
+  --oak: #ffda92;
+  --moss: #b1e5aa;
+}
+.farm-icon,
+.dressed {
+  background: url(garden.png) no-repeat;
+  background-size: 400% 400%;
+  width: var(--wh, 38px);
+  height: auto;
+  border-radius: 0;
+  aspect-ratio: 1;
+  display: inline-block;
+  flex: none;
+  pointer-events: none;
+}
+.farm-icon.old {
+  background-image: url(props.png);
+}
+.farm-icon.supper {
+  background-image: url(breeze.png);
+}
+.farm-icon.bare {
+  opacity: 0.62;
+  filter: saturate(0.48);
+}
+#farmTools {
+  display: flex;
+}
+#farmToggle {
+  position: relative;
+  color: var(--green);
+  font-weight: 700;
+}
+#farmToggle img {
+  width: 24px;
+}
+#farmToggle[aria-expanded='true'] {
+  background: var(--mint);
+}
+#farmToggle b {
+  position: absolute;
+  right: -2px;
+  top: -4px;
+  padding: 1px 4px;
+  min-width: 18px;
+  line-height: 16px;
+  border-radius: 10px;
+  color: white;
+  background: #cd5b34;
+  font-size: 11px;
+}
+#farmMenu {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: -1px;
+  right: -1px;
+  border: 1px solid #42723c32;
+  border-radius: 14px;
+  padding: 6px;
+  background: var(--paper);
+  box-shadow: 0 4px 12px #34533230;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+#farmMenu button {
+  height: 42px;
+  padding: 3px;
+  gap: 4px;
+}
+#modes:has(#farmMenu:not([hidden])) + #toast {
+  bottom: 138px;
+}
+#homestead {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#homestead button {
+  pointer-events: auto;
+  padding: 0;
+  background: none;
+}
+#homestead button:disabled {
+  pointer-events: none;
+}
+#zones .house.replaced {
+  visibility: hidden;
+}
+#beds,
+.yard-piece,
+.farm-gate {
+  position: absolute;
+}
+#beds {
+  display: flex;
+  filter: drop-shadow(0 3px 1px #72451b33);
+}
+#beds .bed {
+  position: relative;
+  display: block;
+  line-height: 0;
+}
+#beds .bed:hover,
+.farm-gate:hover {
+  filter: brightness(1.08) drop-shadow(0 0 3px #fff);
+}
+#beds .bed-sign,
+.farm-gate span,
+#beds em {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  top: -23px;
+  color: #74491f;
+  border: 2px solid #b77a3c;
+  line-height: 21px;
+  background: #ffedbc;
+  font-size: 15px;
+  font-weight: 750;
+  border-radius: 15px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+#beds .bed-sign:hover {
+  background: #fffadd;
+}
+#beds em {
+  top: auto;
+  bottom: -5px;
+  line-height: 18px;
+  padding: 0 7px;
+  border-color: #629a42;
+  background: #edffba;
+  color: #367230;
+  font-style: normal;
+  font-size: 13px;
+}
+.yard-piece {
+  line-height: 0;
+  filter: drop-shadow(0 4px 2px #5f471837);
+}
+.companion i {
+  transform-origin: center bottom;
+  animation: buddy 4s ease infinite;
+}
+@keyframes buddy {
+  0%,
+  64%,
+  100% {
+    transform: none;
+  }
+  70% {
+    transform: translateY(-4px) rotate(5deg);
+  }
+  82% {
+    transform: rotate(-7deg);
+  }
+}
+:is(.night #homestead, .after-sunset) :is(.lamp, .farm-house, .farm-gate .supper) {
+  filter: drop-shadow(0 0 10px #ffdc78) brightness(1.1);
+}
+:is(.night #homestead, .after-sunset) .lamp::after {
+  content: '';
+  position: absolute;
+  inset: -25%;
+  background: radial-gradient(#ffe89d70, transparent 70%);
+  border-radius: 50%;
+  mix-blend-mode: screen;
+}
+.harvested {
+  position: fixed;
+  pointer-events: none;
+  z-index: 14;
+  animation: gather 0.9s ease-out both;
+}
+@keyframes gather {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-35px) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-80px) scale(0.7);
+  }
+}
+.dressed {
+  position: absolute;
+  left: 50%;
+  top: -16%;
+  width: 78%;
+  transform: translateX(-50%) rotate(-8deg);
+}
+.dressed.bow {
+  width: 34%;
+  top: 52%;
+  transform: translateX(-50%);
+}
+[data-status='idle'] .dressed:not(.bow) {
+  width: 58%;
+  top: 7%;
+  left: 38%;
+}
+[data-status='idle'] .dressed.bow {
+  top: 55%;
+  left: 40%;
+  width: 30%;
+}
+.wear-preview {
+  position: relative;
+  --size: 92px;
+}
+#gardenPanel {
+  font-size: 14px;
+  padding: 15px 0 25px;
+  line-height: 1.55;
+}
+#gardenPanel h3 {
+  margin: 16px 0 9px;
+  font-size: 15px;
+}
+#gardenPanel p {
+  margin: 8px 0 14px;
+}
+#gardenPanel button {
+  font-weight: 600;
+  font-size: 14px;
+  padding: 7px;
+  gap: 4px;
+}
+#gardenPanel button:disabled {
+  cursor: default;
+  color: var(--quiet);
+  background: var(--shade);
+  opacity: 0.87;
+}
+#gardenPanel button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--moss);
+}
+#gardenPanel small {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+}
+#gardenPanel .wide {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 10px;
+}
+#details[aria-busy='true'] #gardenPanel {
+  cursor: progress;
+}
+.farm-welcome {
+  text-align: center;
+  padding: 42px 10px 10px;
+}
+#gardenPanel .farm-welcome h3 {
+  font-size: 19px;
+}
+#gardenPanel .farm-welcome p {
+  margin: 14px auto;
+  max-width: 20em;
+}
+.farm-row,
+.farm-tabs,
+.farm-cats,
+.seed-line,
+.farm-preview,
+.farm-history,
+.farm-history span,
+.farm-money {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.farm-row,
+.farm-history {
+  justify-content: space-between;
+}
+.farm-tabs,
+.farm-cats,
+.farm-pair,
+.anchor-pick,
+.farm-cards,
+.farm-plots {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.farm-cats,
+.farm-cards {
+  display: flex;
+  gap: 4px;
+}
+#gardenPanel :is(.farm-cats, .farm-cards) button {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  font-size: 13px;
+}
+.farm-pair,
+.anchor-pick {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.anchor-pick button,
+.farm-tabs,
+.farm-cards button,
+.farm-plots button {
+  background: var(--shade);
+  border-radius: 11px;
+}
+.farm-tabs {
+  padding: 4px;
+  gap: 4px;
+}
+#gardenPanel .farm-tabs button[aria-pressed='true'] {
+  background: var(--paper);
+  box-shadow: 0 2px 5px #18391f1a;
+}
+.sprout-btn {
+  background: #398345;
+  color: white;
+}
+.sprout-btn:hover {
+  background: #2e6c39;
+  color: white;
+}
+.honey-btn,
+.farm-money {
+  color: var(--oak);
+  background: var(--peach);
+}
+.farm-purse {
+  padding: 12px 14px 9px;
+  background: var(--mint);
+  border-radius: 15px;
+}
+.farm-purse b {
+  font-size: 16px;
+  color: var(--moss);
+}
+.farm-purse .farm-row + .farm-row {
+  margin-top: 7px;
+  font-size: 12px;
+}
+.farm-money {
+  font-weight: 700;
+  font-size: 14px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  display: inline-flex;
+  gap: 4px;
+}
+.farm-money i {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffc549;
+  border: 1px solid #e39716;
+  box-shadow:
+    inset 0 0 0 2px #ffe785,
+    inset 0 1px 2px #dd842d;
+}
+#gardenPanel meter {
+  display: block;
+  width: 100%;
+  margin: 3px 0;
+}
+#gardenPanel meter::-webkit-meter-bar {
+  background: #7c9c7029;
+  border: 0;
+}
+#gardenPanel meter::-webkit-meter-optimum-value {
+  background: #88bb46;
+}
+#gardenPanel :is(.farm-plots, .farm-cards) button {
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid transparent;
+}
+#gardenPanel .farm-plots button {
+  padding: 5px 1px 9px;
+}
+#gardenPanel :is(.farm-plots, .farm-cards) button:is(:hover, [aria-pressed='true']) {
+  border-color: #77af6c;
+}
+#gardenPanel .ripe small {
+  color: var(--green);
+  font-weight: 700;
+}
+#gardenPanel .farm-cards small {
+  font-size: 12px;
+}
+#gardenPanel .farm-cards .farm-money {
+  font-size: 13px;
+  padding: 0 4px;
+  gap: 3px;
+}
+:is(.farm-plots, .farm-cards) .farm-icon {
+  max-width: 100%;
+}
+.growing {
+  padding: 8px 0;
+}
+.growing p,
+.farm-note,
+.farm-limit {
+  font-size: 13px;
+  color: var(--quiet);
+  line-height: 1.7;
+}
+.farm-limit {
+  color: var(--oak);
+  background: var(--peach);
+  padding: 10px;
+  border-radius: 10px;
+}
+.seed-line {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.seed-line div,
+.farm-preview div {
+  flex: 1;
+  min-width: 0;
+}
+#gardenPanel .seed-line button {
+  padding: 6px 12px;
+}
+.farm-preview {
+  background: var(--shade);
+  padding: 11px 10px;
+  border-radius: 14px;
+  gap: 10px;
+}
+#gardenPanel .farm-preview small {
+  margin: 6px 0;
+}
+.farm-preview strong {
+  font-size: 16px;
+}
+#wearer {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  margin-top: 10px;
+}
+@media (max-width: 1200px) {
+  #farmToggle span {
+    display: none;
+  }
+  #farmToggle {
+    padding-inline: 7px;
+  }
+  #gardenPanel button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 940px) {
+  #modes:has(#farmTools:not([hidden])) button {
+    padding-inline: 5px;
+  }
+  #modes:has(#farmTools:not([hidden])) button[data-mode] .icon {
+    display: none;
+  }
+}
+
+/* The west end of the bridge has a small wooden corbel above the river. */
+.spot-bridge {
+  isolation: isolate;
+}
+.spot-bridge::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 118%;
+  height: 31%;
+  left: 9%;
+  bottom: 0;
+  border: 2px solid #99582e;
+  box-shadow: 0 3px 0 #854722;
+  border-radius: 4px;
+  background: repeating-linear-gradient(86deg, #ecb978 0 10px, #ac7045 10px 12px);
+  transform: rotate(-6deg) skew(-10deg);
+}
+
+.avatar {
+  position: relative;
+}
+.avatar .dressed:not(.bow) {
+  top: -8%;
+}
+.avatar .dressed.bow {
+  top: 62%;
+}
+.dressed.winter {
+  display: none;
+}
+.person:not(.walking) .body:has(.dressed.winter) .sprite,
+:is(.avatar, .wear-preview):has(.dressed.winter) .sprite {
+  --outfit: var(--winter-pos);
+  background-image: url(winter.png);
+}
+.farm-icon.knit {
+  background-image: url(winter.png);
+}
+.person.walking .dressed.winter {
+  display: block;
+  top: 55%;
+  left: 53%;
+  width: 31%;
+  height: 9%;
+  border: 1px solid #793434;
+  border-radius: 40%;
+  background: #d84a4a;
+}
+.person.walking.west .dressed.winter {
+  left: 47%;
+}
+.companion:hover i {
+  filter: drop-shadow(0 0 4px #fff);
+}
+.companion:active i {
+  transform: scale(0.96) rotate(-10deg);
+}

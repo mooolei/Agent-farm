@@ -1,0 +1,577 @@
+#farmMenu:has(button:nth-child(5)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#modes:has(#farmMenu:not([hidden]) button:nth-child(5)) + #toast {
+  bottom: 183px;
+}
+#townBar #townSquare {
+  width: auto;
+  font-weight: 700;
+  background: var(--mint);
+  color: var(--moss);
+  padding-inline: 10px;
+}
+#plaza {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  display: flex;
+  background: var(--paper);
+  color: var(--ink);
+}
+#plazaLand {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: #bbe28e;
+  isolation: isolate;
+}
+#plazaMap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1200px;
+  height: 800px;
+}
+#plazaBase,
+#plazaLots,
+#plazaGuide,
+#plazaFx,
+#plazaWeather {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#plazaWeather {
+  overflow: hidden;
+}
+#plazaLand:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 70px #557a3644;
+  pointer-events: none;
+}
+.at-square #map *,
+.at-square #map *:before,
+.at-square #map *:after {
+  animation-play-state: paused !important;
+}
+.town-pic {
+  background-color: transparent;
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  display: inline-block;
+  vertical-align: middle;
+  width: var(--px);
+  height: var(--px);
+  border-radius: 0;
+  flex: none;
+  pointer-events: none;
+}
+.park-lot,
+.park-guest {
+  position: absolute;
+}
+.park-guest {
+  filter: drop-shadow(0 4px 1px #574c252f);
+}
+.park-guest.scout {
+  animation: scout 21s ease-in-out alternate infinite;
+}
+.park-guest.park-fly {
+  animation: park-fly 3s ease-in-out alternate infinite;
+}
+@keyframes scout {
+  0%,
+  15% {
+    translate: 0 0;
+  }
+  78%,
+  100% {
+    translate: 250px 22px;
+  }
+}
+@keyframes park-fly {
+  to {
+    translate: 25px 35px;
+    rotate: 15deg;
+  }
+}
+.park-lot {
+  padding: 0;
+  background: none !important;
+  border-radius: 28%;
+  pointer-events: auto;
+  isolation: isolate;
+}
+.park-lot:before {
+  content: '';
+  position: absolute;
+  bottom: 6%;
+  width: 94%;
+  height: 25%;
+  border-radius: 50%;
+  background: #43743036;
+}
+.park-lot > .town-pic {
+  position: absolute;
+  bottom: 0;
+  transition: translate 0.16s;
+  filter: drop-shadow(0 5px 1px #574c2536);
+}
+.park-lot > .town-pic.planned {
+  filter: saturate(0.54);
+  opacity: 0.62;
+}
+.park-lot > .site-progress {
+  right: -9px;
+  bottom: -3px;
+}
+.park-lot > span {
+  position: absolute;
+  top: 94%;
+  padding: 4px 14px;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  line-height: 22px;
+  color: white;
+  background: #396844f2;
+  border: 2px solid white;
+  border-radius: 25px;
+  box-shadow: 0 3px 3px #3e58262e;
+  font-size: 17px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.park-lot small {
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 21px;
+  border-radius: 15px;
+  background: #183b298a;
+  color: white;
+  padding: 0 7px;
+}
+.park-lot .prize {
+  background: #cf5833;
+}
+.park-lot[aria-pressed='true'] > span,
+.park-lot:hover > span {
+  color: #61381a;
+  background: #ffebad;
+  border-color: #bb7e33;
+}
+.park-lot[aria-pressed='true'] > span small,
+.park-lot:hover > span small {
+  background: #79441a;
+  color: white;
+}
+.park-lot[aria-pressed='true'] > .town-pic:not(.planned),
+.park-lot:hover > .town-pic:not(.planned) {
+  filter: drop-shadow(0 0 9px #fff8a2) drop-shadow(0 4px 2px #9e623b81);
+}
+.park-lot:hover > .town-pic {
+  translate: 0 -5px;
+}
+.park-lot.tree {
+  filter: none;
+  animation: none;
+}
+.park-lot.tree .heart-tree {
+  animation: sway 6s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+.park-lot.tree b {
+  position: absolute;
+  pointer-events: none;
+}
+.park-lot.tree > span {
+  top: 102%;
+}
+.park-lot.bridge:before {
+  bottom: 20%;
+}
+.park-lot.bridge > span {
+  top: 88%;
+}
+.park-lot.bridge > .site-progress {
+  bottom: 10%;
+}
+.park-lot.calendar > span {
+  top: 100%;
+}
+#plazaBar {
+  position: absolute;
+  top: 17px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+#plazaBar button {
+  pointer-events: auto;
+  background: var(--paper);
+  border-radius: 20px;
+  font-weight: 700;
+  box-shadow: 0 2px 9px #25361333;
+  padding: 8px 15px;
+}
+#plazaBar [data-square='jump'] {
+  color: #fff;
+  background: #cb6023;
+  border: 2px solid white;
+}
+#plazaNote {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 10px 21px;
+  color: #fff;
+  background: #203d2cec;
+  box-shadow: 0 4px 10px #435d4181;
+  pointer-events: none;
+  border-radius: 15px;
+  font-weight: 700;
+  z-index: 1;
+}
+#plazaSide {
+  display: flex;
+  flex-direction: column;
+  width: var(--side);
+  background: var(--paper);
+  --pad: clamp(15px, 1.45vw, 25px);
+  border-left: 1px solid var(--line);
+  font-size: 15px;
+}
+#plazaInfo {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  padding: 0 var(--pad) 20px;
+}
+#plazaInfo .purse {
+  padding-block: 9px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+#plazaInfo button:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+#plazaInfo .farm-note {
+  font-size: 13px;
+  line-height: 1.72;
+  margin: 9px 0 3px;
+}
+#plazaInfo .farm-pair {
+  margin: 10px 0 0;
+}
+#plazaInfo .farm-pair button {
+  font-size: 14px;
+  padding-inline: 4px;
+}
+#plazaInfo h4 {
+  margin: 19px 0 9px;
+}
+#plazaInfo .wide {
+  display: flex;
+  width: 100%;
+  margin: 11px 0 2px;
+}
+.park-lead,
+.park-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.park-lead h3 {
+  margin-block: 0 4px;
+  font-size: 18px;
+}
+.park-lead p,
+.park-line small {
+  font-size: 14px;
+  color: var(--quiet);
+  line-height: 1.55;
+}
+.park-line {
+  gap: 6px;
+  font-weight: 600;
+}
+.park-line > :last-child {
+  margin-left: auto;
+}
+.park-line strong {
+  margin-right: auto;
+}
+.park-card {
+  background: var(--shade);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+  margin-block: 14px;
+}
+.park-card.hot {
+  background: var(--mint);
+  border-color: #a7d199;
+}
+.park-card .park-lead + .park-line {
+  margin-top: 10px;
+}
+.park-bar {
+  height: 8px;
+  border-radius: 5px;
+  background: var(--line);
+  margin: 11px 0 16px;
+  overflow: hidden;
+}
+.park-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8dd571, #58a44a);
+}
+.park-index button {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  padding: 7px 3px;
+  font-weight: 600;
+  gap: 14px;
+  text-align: left;
+}
+.park-index button div {
+  flex: 1;
+}
+.park-index .park-bar {
+  height: 6px;
+  margin: 7px 0 4px;
+}
+.park-index small {
+  font-size: 14px;
+  color: var(--moss);
+  min-width: 40px;
+  text-align: right;
+}
+#plazaTabs {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  gap: 2px;
+  border-top: 1px solid var(--line);
+  padding: 13px 8px;
+}
+#plazaTabs button {
+  font-weight: 650;
+  padding: 8px;
+  flex: 1;
+}
+#plazaTabs button[aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--moss);
+}
+.night #plazaBase {
+  filter: brightness(0.61) hue-rotate(38deg) saturate(0.8);
+}
+.night #plazaLand {
+  background: #456752;
+}
+.night #plazaBase .tree {
+  filter: none;
+}
+.night .park-lot > .town-pic:not(.planned),
+.night #plazaGuide .park-guest {
+  filter: brightness(0.94) drop-shadow(0 1px 16px #ffca70b8);
+}
+.night .park-lot[aria-pressed='true'] > .town-pic:not(.planned) {
+  filter: drop-shadow(0 0 16px #ffe091);
+}
+.park-snow,
+.park-star,
+.park-firework,
+.park-firework b,
+.plaza-spark,
+.inauguration b {
+  position: absolute;
+}
+.park-snow {
+  width: 7px;
+  height: 7px;
+  background: white;
+  border-radius: 50%;
+  opacity: 0.94;
+  animation: flakes 16s linear infinite;
+  box-shadow: 0 0 7px #fff;
+}
+.park-star {
+  animation: shooting 7s linear infinite;
+  opacity: 0;
+}
+.park-firework {
+  animation: bloom 5.6s ease-out infinite;
+  opacity: 0;
+}
+.park-firework b,
+.inauguration b {
+  width: 6px;
+  height: 16px;
+  border-radius: 8px;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+.plaza-spark {
+  animation: gift-lift 2s ease both;
+  translate: -50% -50%;
+}
+.plaza-spark.bridge {
+  animation: cross-bridge 2.4s ease-in-out both;
+}
+.plaza-spark.ride {
+  animation: horse 2.4s ease-in-out both;
+}
+.plaza-spark.inauguration {
+  animation: none;
+}
+.inauguration b {
+  animation: sparkles 2.4s ease-out both;
+}
+@keyframes sparkles {
+  0% {
+    transform: rotate(var(--turn)) translateY(-36px);
+  }
+  100% {
+    transform: rotate(var(--turn)) translateY(-182px);
+    opacity: 0;
+  }
+}
+@keyframes gift-lift {
+  0% {
+    transform: scale(0.5);
+  }
+  50% {
+    transform: translateY(-80px) scale(1.3);
+  }
+  100% {
+    transform: translateY(-144px);
+    opacity: 0;
+  }
+}
+@keyframes cross-bridge {
+  0% {
+    transform: translate(-128px, 0);
+    opacity: 0;
+  }
+  22%,
+  74% {
+    opacity: 1;
+  }
+  51% {
+    transform: translate(0, -31px);
+  }
+  100% {
+    transform: translate(128px, 0);
+    opacity: 0;
+  }
+}
+@keyframes horse {
+  0% {
+    transform: translate(-70px, 0);
+  }
+  50% {
+    transform: translate(74px, -28px);
+  }
+  100% {
+    transform: translate(-70px, 0);
+    opacity: 0;
+  }
+}
+@keyframes shooting {
+  0% {
+    opacity: 0;
+    transform: translate(100px, -80px);
+  }
+  5%,
+  22% {
+    opacity: 1;
+  }
+  30%,
+  100% {
+    opacity: 0;
+    transform: translate(-180px, 160px);
+  }
+}
+@keyframes bloom {
+  0% {
+    transform: scale(0.15);
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  38%,
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+@keyframes flakes {
+  from {
+    translate: 0 -30px;
+  }
+  to {
+    translate: 50px 96vh;
+  }
+}
+.still .park-snow:nth-child(n) {
+  top: 18%;
+}
+.still .park-snow:nth-child(2n) {
+  top: 63%;
+}
+.still .park-firework:nth-child(1),
+.still .park-star:first-child {
+  opacity: 0.88;
+}
+@media (max-width: 1180px) {
+  #plazaSide {
+    width: 287px;
+  }
+  #plazaTabs button {
+    font-size: 14px;
+  }
+  #plazaNote {
+    white-space: nowrap;
+    font-size: 13px;
+  }
+}
+@media (max-width: 800px) {
+  #plaza {
+    flex-direction: column;
+  }
+  #plazaSide {
+    width: auto;
+    max-height: 49%;
+    font-size: 14px;
+  }
+  #plazaSide .sidehead {
+    display: none;
+  }
+  #plazaBar button {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  #plazaBar {
+    top: 5px;
+    left: 5px;
+    right: 5px;
+  }
+}

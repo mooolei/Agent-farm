@@ -148,6 +148,10 @@ const optionsForView = () => ({
   sound: false,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   chat: true,
+  life: true,
+  radio: true,
+  weather: true,
+  wander: true,
   ...get('opts', {}),
 });
 let opts = optionsForView();
@@ -198,6 +202,16 @@ let fun = {},
   query = '',
   rankType = 'work',
   snack = 0;
+// Optional layers must never turn an unavailable game feature into a sensor outage.
+function addon(name, method, ...args) {
+  try {
+    return globalThis[name]?.[method]?.(...args);
+  } catch (err) {
+    if (!addon.failed.has(name + method)) console.warn(name, method, err.name);
+    addon.failed.add(name + method);
+  }
+}
+addon.failed = new Set();
 function initIcons(scope = document) {
   scope
     .querySelectorAll('[data-icon]')
@@ -210,25 +224,51 @@ function set(el, html) {
   }
 }
 function toast(s) {
+  if (changingOwner) return;
   $('toast').hidden = false;
   $('toast').textContent = s;
+  addon('square', 'note', s);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($('toast').hidden = true), 2700);
 }
 function now() {
   return model.ts + Math.floor((performance.now() - lastSuccess) / 1000);
 }
+let changingOwner = false;
+function reloadFarm() {
+  if (changingOwner) return;
+  addon('cinema', 'close');
+  changingOwner = true;
+  online = false;
+  clearTimeout(toastTimer);
+  addon('garden', 'disconnect');
+  document.body.replaceChildren(document.createTextNode('正在重新确认农场身份…'));
+  location.reload();
+}
 function tick() {
+  if (changingOwner) return;
   const t = model.ts ? now() : Date.now() / 1000;
   $('clock').textContent = hm(t);
   const hour = Number(hm(t).slice(0, 2));
   const night = opts.theme === 'night' || (opts.theme === 'auto' && (hour >= 19 || hour < 6));
   document.body.classList.toggle('night', night);
-  document.body.classList.toggle('still', !opts.motion);
+  document.body.classList.toggle(
+    'still',
+    !opts.life || !opts.motion || matchMedia('(prefers-reduced-motion: reduce)').matches,
+  );
+  document.body.classList.toggle('sleeping', document.hidden);
+  document.body.classList.toggle('quiet-farm', !opts.life);
+  addon('life', 'tick');
+  addon('garden', 'tick');
+  addon('square', 'tick');
+  addon('cinema', 'tick');
   if (lastSuccess && performance.now() - lastSuccess > 12500) offline();
 }
 function offline() {
+  if (changingOwner) return;
   online = false;
+  addon('life', 'disconnect');
+  addon('garden', 'disconnect');
   town.sync(null);
   $('health').className = 'bad';
   $('health').querySelector('span').textContent = '已断开';
@@ -240,12 +280,14 @@ function offline() {
 function notices() {
   $('banner').hidden = !model.warnings.length;
   $('banner').textContent = model.warnings.join(' · ');
-  $('health').className = demo ? 'demo' : model.warnings.length ? 'warn' : 'ok';
-  $('health').querySelector('span').textContent = demo
-    ? '演示中'
-    : model.warnings.length
-      ? '部分连接'
-      : '已连接';
+  $('health').className = demo || model.practice ? 'demo' : model.warnings.length ? 'warn' : 'ok';
+  $('health').querySelector('span').textContent = model.practice
+    ? '试玩中'
+    : demo
+      ? '演示中'
+      : model.warnings.length
+        ? '部分连接'
+        : '已连接';
 }
 function projectFor(m) {
   return prefs[m.id]?.project || m.detected;
@@ -257,39 +299,62 @@ function applyPrefs() {
   for (let m of model.members) m.project = projectFor(m);
   plots = mapMembers(model.members);
 }
+const profile = {};
 async function readSnapshot() {
   const response = await fetch('/api/snapshot', {
+    headers: { 'X-Farm-UI': '1' },
     cache: 'no-store',
     signal: AbortSignal.timeout(6500),
   });
   if (!response.ok) throw Error('offline');
-  return response.json();
+  const next = await response.json();
+  const game = response.headers.get('X-Farm-Key');
+  const reels = response.headers.get('X-Reel-Key');
+  if (model.ts && (game !== profile.game || reels !== profile.reels)) {
+    reloadFarm();
+    return;
+  }
+  if (!model.ts)
+    Object.assign(profile, {
+      game,
+      reels,
+      owner: next.user,
+      version: response.headers.get('X-Farm-Version'),
+    });
+  return next;
 }
 let refreshTimer;
 async function refresh() {
+  if (changingOwner) return;
   clearTimeout(refreshTimer);
   try {
     const next = demo ? demoSnapshot() : await readSnapshot();
+    if (changingOwner) return;
     if (model.ts && (!!next.showNames !== !!model.showNames || next.user !== model.user)) {
       // A restarted server changed modes. Discard open editors, search and cached DOM.
-      location.reload();
-      return;
+      return reloadFarm();
     }
     if (!model.ts) {
       if (next.user) {
         storagePrefix =
-          'farm.town.' + encodeURIComponent(next.user) + (next.showNames ? '.named.' : '.');
+          (next.practice ? 'farm.practice.' : 'farm.town.') +
+          encodeURIComponent(next.user) +
+          (next.showNames ? '.named.' : '.');
         opts = optionsForView();
-        document.title = 'Agent 农场 · ' + next.user;
+        document.title = (next.practice ? '试玩农场 · ' : 'Agent 农场 · ') + next.user;
       } else if (next.showNames) storagePrefix = 'farm.named.';
       zoneNames = new Map(Object.entries(get('zones', {})));
       prefs = get('assign', {});
       fun = get('fun', {});
+      addon('garden', 'init');
+      addon('cinema', 'init');
     }
     if (next.ts !== model.ts) {
       lastSuccess = performance.now();
     }
     const old = model;
+    const wasOnline = online;
+    if (old.ts && next.ts < old.ts - 20) addon('life', 'disconnect');
     for (let m of next.members) m.detected = m.project;
     model = next;
     town.sync(model.town);
@@ -312,37 +377,15 @@ async function refresh() {
         '';
     }
     draw();
-    if (old.ts) {
-      const previous = new Map(old.members.map((m) => [m.id, m]));
-      const joined = [],
-        done = [];
-      for (let m of model.members) {
-        if (m.state === 'job') continue;
-        const prev = previous.get(m.id);
-        if (prev?.state === 'work' && m.state === 'idle' && m.action === '本轮完成') done.push(m);
-        if (!prev && m.parent) joined.push(m);
-      }
-      if (joined.length + done.length > 3) {
-        toast(
-          [
-            joined.length && joined.length + ' 位小帮手加入',
-            done.length && done.length + ' 位成员完成本轮',
-          ]
-            .filter(Boolean)
-            .join(' · '),
-        );
-      } else {
-        for (const m of joined) effect(m, 'join', '来帮忙啦！');
-        for (const m of done) effect(m, 'done', '完成啦！');
-      }
-    }
+    addon('life', 'observe', old, model, wasOnline);
+    addon('garden', 'refresh');
     if (panel === 'rank') renderRanks();
     if (panel === 'health') health();
   } catch (e) {
     if (!(e instanceof TypeError || e.name === 'TimeoutError')) console.warn(e.message);
     offline();
   } finally {
-    refreshTimer = setTimeout(refresh, document.hidden ? 9000 : 3000);
+    if (!changingOwner) refreshTimer = setTimeout(refresh, document.hidden ? 9000 : 3000);
   }
 }
 function summary() {
@@ -392,7 +435,7 @@ function summary() {
       chip('water', 'RSS', r.rss + ' GiB') +
       chip('bolt', 'GPU', r.gpu + ' 个进程') +
       chip('io', '读写', r.io + ' MiB/s') +
-      (demo ? '</button><small>虚构数据 · ' : '</button><small>只读采集 · ') +
+      (demo || model.practice ? '</button><small>虚构数据 · ' : '</button><small>只读采集 · ') +
       hm(model.ts) +
       ':' +
       ('0' + (model.ts % 60)).slice(-2) +
@@ -457,6 +500,7 @@ function locate(id) {
 }
 function actionMark(m) {
   if (m.state === 'job') return '⚙';
+  if (m.state === 'wait') return '<span class="wait-card">回信</span>';
   if (m.state !== 'work')
     return { idle: 'z ᶻ', wait: '?', error: '!', unknown: '…' }[m.state] || '';
   if (m.action.includes('思考')) return icon('lamp');
@@ -467,6 +511,7 @@ function actionMark(m) {
   return '';
 }
 function drawMap() {
+  if (changingOwner) return;
   const v = $('view'),
     w = v.clientWidth,
     h = v.clientHeight;
@@ -494,6 +539,8 @@ function drawMap() {
     $('world').style.setProperty('--scenery-inset', -margin + 'px');
     ground(W, H, layout.roads, layout.top, single, margin);
     $('zones').innerHTML = layout.zones;
+    addon('life', 'layout', layout);
+    addon('garden', 'layout', layout);
     for (let [id, el] of nodes) {
       if (layout.positions.has(id)) continue;
       nodes.delete(id);
@@ -547,11 +594,13 @@ function drawMap() {
     }
   }
   const activeNode = nodeFor(focusId);
+  let moving = 0;
   for (let m of members) {
     let b = nodes.get(m.id);
     const active =
       tab === 'jobs' ? m.state === 'job' && jobProject === m.project : activeNode === b;
     b.classList.toggle('selected', active);
+    b.classList.toggle('resting-frame', members.length > 32 && !active && ++moving > 12);
     b.classList.toggle('muted', !!filter && filter !== m.state);
     b.setAttribute('aria-pressed', active);
     b.dataset.status = m.state;
@@ -593,9 +642,11 @@ function drawMap() {
       }
     }
     b.style.setProperty('--fur', (hash(m.id) % 9) * 8 - 26 + 'deg');
-    set(b.querySelector('.body'), sprite(m));
+    set(b.querySelector('.body'), sprite(m) + (addon('garden', 'costume', m) || ''));
     set(b.querySelector('.mood'), actionMark(m));
   }
+  addon('life', 'render');
+  addon('garden', 'render');
 }
 function daily(id) {
   return fun.items?.[id] || { whip: 0, food: 0 };
@@ -614,7 +665,10 @@ function info(m) {
   let html =
     '<div class="identity"><div class="avatar">' +
     sprite(m, true) +
-    '</div><div><h3><button class="edit-name" data-panel="assign" title="修改成员昵称">' +
+    (addon('garden', 'costume', m) || '') +
+    '</div><div><h3><button class="edit-name' +
+    (nickname(m).replace(/[^\x00-\x7f]/g, 'aa').length > 10 ? ' long' : '') +
+    '" data-panel="assign" title="修改成员昵称">' +
     escapeText(nickname(m)) +
     icon('edit') +
     '</button></h3>' +
@@ -664,6 +718,7 @@ function info(m) {
       '</div>';
   }
   const d = daily(m.id);
+  html += addon('life', 'card', m) || '';
   html +=
     '<section><h4>趣味互动 <small>仅本地</small></h4><div class="duo"><button data-fun="whip">' +
     icon('whip') +
@@ -826,6 +881,11 @@ function jobList() {
   if (!total) $('jobEmpty').textContent = q ? '没有匹配的计算任务' : '当前没有运行中的计算任务';
 }
 function side() {
+  if (tab === 'farm') {
+    listKey = '';
+    if (addon('garden', 'side')) return;
+    tab = 'detail';
+  }
   const m = selected();
   $('heading').textContent = tab === 'jobs' ? '计算任务' : tab === 'list' ? '花名册' : '成员详情';
   const n = model.members.filter((x) => x.state !== 'job').length;
@@ -886,6 +946,9 @@ function side() {
     Math.floor((m.today?.work || 0) / 360),
     snack,
     JSON.stringify(daily(m.id)),
+    addon('life', 'level', m.id),
+    addon('garden', 'costume', m),
+    opts.life,
   ].join('|');
   if (signature !== listKey || $('find')) {
     const top = $('details').scrollTop;
@@ -1004,7 +1067,7 @@ function toggleMode(next) {
   else $('toast').hidden = true;
 }
 function sound(kind) {
-  if (!opts.sound) return;
+  if (!opts.sound || !opts.life || document.hidden) return;
   try {
     const ctx = (sound.ctx ||= new AudioContext());
     ctx.resume();
@@ -1030,6 +1093,7 @@ function sound(kind) {
   } catch {}
 }
 function effect(m, type, text, combo = 0) {
+  if (!opts.life || document.hidden) return;
   const b = nodeFor(m.id);
   if (!b) return;
   const say = b.querySelector('.say');
@@ -1074,18 +1138,18 @@ function effect(m, type, text, combo = 0) {
   b.append(fx);
   setTimeout(() => fx.remove(), 850);
 }
-function nextReply(node, key) {
+function nextReply(node, key, m) {
   // Each member goes through a shuffled deck per tool, without repeating at the boundary.
   const decks = (node.replies ||= {});
-  const deck = (decks[key] ||= { remaining: [], last: '' });
+  const deck = (decks[(m?.id || '') + key] ||= { remaining: [], last: '' });
   if (!deck.remaining.length) {
-    const pool = replies[key];
+    const pool = addon('life', 'lines', m, key) || replies[key] || ['知道了！'];
     deck.remaining = [...pool];
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [deck.remaining[i], deck.remaining[j]] = [deck.remaining[j], deck.remaining[i]];
     }
-    if (!deck.last && key !== 'whip') {
+    if (!deck.last) {
       deck.remaining.splice(deck.remaining.indexOf(pool[0]), 1);
       deck.remaining.push(pool[0]);
     } else if (deck.remaining.at(-1) === deck.last) {
@@ -1110,7 +1174,8 @@ function play(m, type, { group = false, quiet = false } = {}) {
     chains.set(m.id, { n: combo, t });
   }
   const key = type === 'whip' ? type : snackIcons[snack];
-  const text = quiet ? '' : milestones[combo] || nextReply(nodeFor(m.id), key);
+  const text = quiet ? '' : milestones[combo] || nextReply(nodeFor(m.id), key, m);
+  addon('life', 'interact', m, type, combo, group);
   effect(m, type, text, combo);
   if (!group) {
     put('fun', fun);
@@ -1119,6 +1184,7 @@ function play(m, type, { group = false, quiet = false } = {}) {
 }
 
 function setRally(open, restoreFocus = false) {
+  if (open) addon('garden', 'menu', false);
   $('rallyMenu').hidden = !open;
   $('rallyToggle').setAttribute('aria-expanded', open);
   if (restoreFocus) $('rallyToggle').focus({ preventScroll: true });
@@ -1136,6 +1202,7 @@ const titles = {
   settings: '农场设置',
   health: '连接与资源',
   rank: '今日榜',
+  sky: '小镇气象台',
   assign: '成员设置',
   zone: '修改分区名称',
   snack: '选择投喂物',
@@ -1158,6 +1225,7 @@ function openPanel(name, target) {
   const el = $('content');
   if (name === 'rank') renderRanks();
   if (name === 'health') health();
+  if (name === 'sky') addon('life', 'report');
   if (name === 'settings') {
     set(
       el,
@@ -1166,12 +1234,17 @@ function openPanel(name, target) {
           ['sound', '互动音效'],
           ['motion', '角色与环境动画'],
           ['chat', '随机趣味台词'],
+          ['life', '娱乐展示与互动特效'],
+          ['weather', '天气效果'],
+          ['wander', '休息区散步'],
+          ['radio', '小镇广播'],
         ]
           .map(([k, v]) => '<label>' + v + '<input type="checkbox" id="' + k + '"></label>')
           .join('') +
-        '<p>农场只读本机状态。互动和外观偏好保存在当前浏览器，不会向 Agent 发送任何指令。</p>',
+        (addon('cinema', 'settings') || '') +
+        '<p>改名和今日互动榜保存在此浏览器。接入经营服务后，物品和亲密度按账号保存。农场不会向 Agent 发送指令。</p>',
     );
-    for (let k of ['theme', 'sound', 'motion', 'chat']) {
+    for (let k of ['theme', 'sound', 'motion', 'chat', 'life', 'weather', 'wander', 'radio']) {
       const b = $(k);
       if (k === 'theme') b.value = opts[k];
       else b.checked = opts[k];
@@ -1180,6 +1253,9 @@ function openPanel(name, target) {
         put('opts', opts);
         tick();
         if (k === 'sound') sound('food');
+        if (!opts.life && mode) toggleMode(mode);
+        if (!opts.life && tab === 'farm') tab = 'detail';
+        if (model.ts) draw();
       };
     }
   }
@@ -1261,11 +1337,34 @@ function nameEditor(el, member, zone) {
   };
 }
 function health() {
+  if (model.practice) {
+    const doors = Object.entries(model.doors).filter(
+      ([who, port]) => who !== model.user && Number.isInteger(port) && port > 0 && port < 65536,
+    );
+    const visit = doors.map(([who, port]) => {
+      const url = new URL('/', location.origin);
+      url.port = String(port);
+      return `<a target="_blank" rel="noopener" href="${escapeText(url.href)}">${escapeText(who)}家 ↗</a>`;
+    });
+    set(
+      $('content'),
+      `<h3>冬日试玩 · ${escapeText(model.user)}家</h3>
+      <p>这里的成员、天气和日期都是虚构的。没有读取真实会话。按 Ctrl+C 停止试玩后，经营存档会随临时目录一起清理。</p>
+      <p>小满寄了鸡腿给橘子。去信箱回个礼，给中央树浇水，再把三份木料送到溪谷木桥。橘子家的放映机还留着昨天的胶片。</p>
+      <p>换一户体验，一起修桥、收信或看院子。新窗口和当前窗口可以同时玩。</p>
+      <p>${visit.join('　')}</p>`,
+    );
+    return;
+  }
   const r = model.resources;
   set(
     $('content'),
     '<p><b>' +
-      (demo ? '演示中 · 成员和资源均为虚构' : online ? '本机连接正常' : '暂时断开') +
+      (demo || model.practice
+        ? '演示中 · 成员和资源均为虚构'
+        : online
+          ? '本机连接正常'
+          : '暂时断开') +
       '</b>　时间跟随运行农场的电脑。</p>' +
       '<p>' +
       r.processes +
@@ -1286,7 +1385,7 @@ function health() {
           ? '<p>正在显示项目名和会话标题，分享屏幕前请检查内容。</p>'
           : '<p>分区默认用编号，任务标题已隐藏。点击分区牌可以改名。需要看原名时，用 python3 server.py --show-names 启动。</p>') +
       (location.protocol === 'file:'
-        ? '<p>想看到自己的成员？在 Linux 上运行 python3 server.py，再打开终端显示的网址。</p>'
+        ? '<p>在 Linux 上运行 <code>python3 demo.py</code> 试玩种菜、修桥和送礼。想看自己的会话，请运行 <code>python3 server.py</code>。</p>'
         : demo
           ? '<p><a href="/">回到本机农场</a></p>'
           : '<p><a href="?demo">逛逛演示农场</a></p>'),
@@ -1394,6 +1493,7 @@ document.addEventListener('click', (e) => {
   }
   if (b === $('all') && returnToJobs && tab === 'detail')
     return showJobs(jobProject, { restore: true });
+  if (b === $('all') && tab === 'farm') return addon('garden', 'back');
   if (d.zone !== undefined) return openPanel('zone', d.zone);
   if (d.panel) return openPanel(d.panel);
   if (d.mode) return toggleMode(d.mode);
@@ -1401,6 +1501,7 @@ document.addEventListener('click', (e) => {
     const m = byId(d.id);
     if (!m) return;
     if (e.target.closest('.tag')) return openPanel('assign', m);
+    if (e.target.closest('.wait-card')) return choose(d.id, true);
     if (mode) {
       play(m, mode);
       return;
@@ -1454,14 +1555,17 @@ document.addEventListener('click', (e) => {
       else play(m, d.group, { group: true, quiet });
     }
     put('fun', fun);
+    addon('life', 'save');
     side();
     const action = { join: '点名', food: '投喂', whip: '督工' }[d.group];
     toast('已' + action + ' ' + items.length + ' 位成员 · 纯娱乐');
   }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || $('modal').open) return;
+  if (e.key !== 'Escape' || $('modal').open || $('cinema').open) return;
   if (!$('rallyMenu').hidden) return setRally(false, true);
+  if (addon('square', 'dismiss')) return;
+  if (addon('garden', 'dismiss')) return;
   if (town.dismiss()) return;
   if (mode) toggleMode(mode);
   else if (filter) {
@@ -1497,7 +1601,16 @@ new ResizeObserver(() => {
   if (model.ts) drawMap();
 }).observe(viewport);
 setInterval(() => {
-  if (!opts.chat || !opts.motion || document.hidden || !online || mode || $('modal').open) return;
+  if (
+    !opts.life ||
+    !opts.chat ||
+    document.body.classList.contains('still') ||
+    document.hidden ||
+    !online ||
+    mode ||
+    $('modal').open
+  )
+    return;
   const ms = model.members.filter((m) => m.state === 'work' && !animationTimers.has(m.id));
   if (!ms.length) return;
   const text = [
@@ -1519,8 +1632,13 @@ mobileLayout.addEventListener('change', () => {
   // On narrow screens the desktop sidebar becomes a drawer over the toolbar.
   if (phone()) closeSide();
 });
+document.addEventListener('visibilitychange', tick);
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', tick);
 initIcons();
 town.init();
+addon('life', 'init');
+addon('postOffice', 'init');
+addon('square', 'init');
 updateTools();
 tick();
 setInterval(tick, 1000);
